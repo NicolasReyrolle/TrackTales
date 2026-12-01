@@ -3,6 +3,8 @@
 from datetime import datetime
 from typing import Any
 
+from logic.constants import ELEVATION_SMOOTHING_WINDOW
+
 from .workout_route import WorkoutRoute
 
 
@@ -33,9 +35,15 @@ def build_segment_row(
     trace, start_idx, end_idx = window
     points = trace.points[start_idx : end_idx + 1]
     start, end = points[0], points[-1]
-    gain = WorkoutRoute(points).estimated_elevation_gain_m()
+    # A full-width median on a short segment erases much of a sustained climb.
+    smoothing_window = (
+        1 if len(points) <= ELEVATION_SMOOTHING_WINDOW else ELEVATION_SMOOTHING_WINDOW
+    )
+    gain = WorkoutRoute(points).estimated_elevation_gain_m(smoothing_window=smoothing_window)
     # Reversing the profile applies the same noise filter to descents.
-    loss = WorkoutRoute(list(reversed(points))).estimated_elevation_gain_m()
+    loss = WorkoutRoute(list(reversed(points))).estimated_elevation_gain_m(
+        smoothing_window=smoothing_window
+    )
     return [
         workout_start,
         distance,

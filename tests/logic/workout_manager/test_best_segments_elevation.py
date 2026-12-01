@@ -62,6 +62,30 @@ def test_climb_and_descent_are_reported_when_net_change_is_zero() -> None:
     assert result["elevation_loss_m"] == pytest.approx(10.0)
 
 
+@pytest.mark.parametrize("point_count", range(2, 10))
+@pytest.mark.parametrize("direction", [1, -1])
+def test_sparse_segment_preserves_sustained_elevation_change(
+    point_count: int, direction: int
+) -> None:
+    route = _route([100.0 + direction * 5.0 * index for index in range(point_count)])
+    start = route.points[0].time
+    route.points = [
+        replace(point, time=start + timedelta(seconds=index * 5))
+        for index, point in enumerate(route.points)
+    ]
+    result = _best(route, (point_count - 1) * 25)
+    change = direction * 5.0 * (point_count - 1)
+    assert result["elevation_change_m"] == pytest.approx(change)
+    assert result["elevation_gain_m"] == pytest.approx(max(change, 0.0))
+    assert result["elevation_loss_m"] == pytest.approx(max(-change, 0.0))
+
+
+def test_sparse_segment_still_filters_small_elevation_noise() -> None:
+    result = _best(_route([100.0, 101.0, 99.0, 101.0, 100.0]), 20)
+    assert result["elevation_gain_m"] == pytest.approx(0.0)
+    assert result["elevation_loss_m"] == pytest.approx(0.0)
+
+
 def test_noise_and_duplicate_endpoint_timestamps_do_not_inflate_elevation() -> None:
     route = _route([100.0, 100.8, 99.9, 100.7, 100.1] * 6)
     route.points.append(replace(route.points[-1], altitude=300.0))

@@ -15,6 +15,7 @@ from logic.constants import (
     PANDAS_ISO8601_FORMAT,
 )
 
+from .segment_search import build_segment_row, find_fastest_segment_indices
 from .workout_route import WorkoutRoute
 
 _logger = logging.getLogger(__name__)
@@ -203,16 +204,7 @@ class WorkoutManagerSegmentsMixin:
     def _build_best_segments_frame(results: list[list[Any]], topn: int) -> pd.DataFrame:
         """Build a DataFrame of best segments from result rows, keeping top-N per distance."""
         if not results:
-            return pd.DataFrame(
-                columns=[
-                    "startDate",
-                    "distance",
-                    "duration_s",
-                    "segment_start",
-                    "segment_end",
-                    "elevation_change_m",
-                ]
-            )
+            return WorkoutManagerSegmentsMixin._empty_best_segments_frame()
         df = pd.DataFrame(
             results,
             columns=[
@@ -222,6 +214,8 @@ class WorkoutManagerSegmentsMixin:
                 "segment_start",
                 "segment_end",
                 "elevation_change_m",
+                "elevation_gain_m",
+                "elevation_loss_m",
             ],
         )
         # Keep top-N (fastest) per distance
@@ -282,26 +276,10 @@ class WorkoutManagerSegmentsMixin:
                 "segment_start",
                 "segment_end",
                 "elevation_change_m",
+                "elevation_gain_m",
+                "elevation_loss_m",
             ]
         )
-
-    @staticmethod
-    def _get_fastest_segment_window(
-        route_traces,
-        distance_m,
-        distance_scale_factor,
-    ) -> tuple[float, datetime, datetime, float] | None:
-        """Return (duration_s, start_time, end_time, elevation_change_m)
-        for the fastest segment across traces."""
-        best: tuple[float, datetime, datetime, float] | None = None
-        for route_trace in route_traces:
-            result = route_trace.find_fastest_segment_window(
-                distance_m,
-                distance_scale_factor=distance_scale_factor,
-            )
-            if result is not None and (best is None or result[0] < best[0]):
-                best = result
-        return best
 
     def _get_run_distance_scale_factor(
         self,
@@ -394,7 +372,7 @@ class WorkoutManagerSegmentsMixin:
             if run_distance_m is not None and float(distance) > run_distance_m:
                 continue
 
-            window = self._get_fastest_segment_window(
+            window = find_fastest_segment_indices(
                 route_traces,
                 float(distance),
                 distance_scale_factor,
@@ -402,10 +380,7 @@ class WorkoutManagerSegmentsMixin:
             if window is None:
                 continue
 
-            duration_s, seg_start, seg_end, elevation_change_m = window
-            rows.append(
-                [run_record.startDate, distance, duration_s, seg_start, seg_end, elevation_change_m]
-            )
+            rows.append(build_segment_row(run_record.startDate, distance, window))
 
         return rows
 
@@ -456,6 +431,8 @@ class WorkoutManagerSegmentsMixin:
                 - segment_start
                 - segment_end
                 - elevation_change_m
+                - elevation_gain_m (filtered estimate, or None without altitude data)
+                - elevation_loss_m (filtered estimate, or None without altitude data)
                 Empty when no valid segments are found or workouts are missing
         """
         if distances is None:

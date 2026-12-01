@@ -7,11 +7,13 @@ excludeAgent: "code-review"
 # Coding Workflow
 
 ## Before coding
+
 - Identify impacted files and adjacent tests.
 - Reuse existing patterns and naming.
 - Prefer minimal, targeted changes over broad refactors. The function complexity and length limits may require refactoring the affected function; the module size limit may require splitting the affected module.
 
 ## During coding
+
 - Fix root cause; avoid cosmetic unrelated edits (the formatting step in "After coding" is the only exception, and it must not reformat files you did not change).
 - Put every new application setting, configurable default, or settings-candidate constant in `src/logic/constants.py` so it can serve as the source for a future user settings UI; do not define these in feature modules. Document each tunable constant's meaning, units/range where relevant, and the behavioral consequences of increasing or decreasing it in `constants.py`. Keep CSS-only constants in `src/ui/css.py`.
 - Keep public APIs stable unless the task explicitly requests API changes. Do not use compatibility layers unless absolutely necessary.
@@ -23,9 +25,12 @@ excludeAgent: "code-review"
 - In `__init__.py` files, allow only import statements and `__all__` declarations. Do not add functions, classes, variables with logic, or side effects.
 
 ## After coding
+
 - Run `ruff format` on the files you changed (not whole directories), so untouched files are not reformatted. Run `ruff format src tests` only if the user asks.
+- Analyze changed source and test files with SonarQube for IDE and fix reported issues before finishing. If analysis is unavailable or an existing issue cannot be fixed within scope, report it explicitly; do not hide issues through exclusions or suppressions.
 
 ## Validation scope (default)
+
 - Validate changed files and directly affected tests first.
 - Run wider suites (`tests/`, full lint, full type-check) only when:
   - requested by the user, or

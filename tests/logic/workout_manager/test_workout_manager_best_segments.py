@@ -51,6 +51,8 @@ class TestGetBestSegments:
             "segment_start",
             "segment_end",
             "elevation_change_m",
+            "elevation_gain_m",
+            "elevation_loss_m",
         ]
 
     def test_returns_empty_when_topn_is_non_positive(self) -> None:
@@ -75,6 +77,8 @@ class TestGetBestSegments:
             "segment_start",
             "segment_end",
             "elevation_change_m",
+            "elevation_gain_m",
+            "elevation_loss_m",
         ]
 
     def test_selects_fastest_segments_and_applies_topn(self) -> None:
@@ -488,6 +492,8 @@ class TestGetBestSegments:
             "segment_start",
             "segment_end",
             "elevation_change_m",
+            "elevation_gain_m",
+            "elevation_loss_m",
         ]
 
     def test_get_best_segments_handles_nan_distance_by_using_route_trace(self) -> None:
@@ -608,6 +614,8 @@ class TestGetBestSegmentsDateFiltering:
             "segment_start",
             "segment_end",
             "elevation_change_m",
+            "elevation_gain_m",
+            "elevation_loss_m",
         ]
 
     def test_get_best_segments_end_date_is_inclusive(self) -> None:

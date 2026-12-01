@@ -603,6 +603,8 @@ class TestSegmentsHelperCoverage:
             "segment_start",
             "segment_end",
             "elevation_change_m",
+            "elevation_gain_m",
+            "elevation_loss_m",
         ]
 
     def test_get_run_distance_m_returns_none_for_missing_or_nan(self) -> None:

@@ -39,14 +39,10 @@ def _annotate_passthrough(df: pd.DataFrame, _running_power_df: object) -> pd.Dat
 class TestBestSegmentsTabData:
     """Tests for best-segments computation and async loading."""
 
-    async def test_load_best_segments_data_formats_values(self) -> None:
+    async def test_load_best_segments_data_formats_values(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         """Public loader should format rows with km, seconds, speed, and yyyy-mm-dd date."""
-        original_workouts: Any = state.workouts
-        original_file_loaded = state.file_loaded
-        original_rows = state.best_segments_rows
-        original_loading = state.best_segments_loading
-        original_loaded = state.best_segments_loaded
-
         workouts_mock = MagicMock()
         workouts_mock.get_best_segments.return_value = pd.DataFrame(
             [
@@ -59,51 +55,42 @@ class TestBestSegmentsTabData:
         )
         workouts_mock.annotate_segments_with_power.side_effect = _annotate_with_missing_power
 
-        try:
-            state.workouts = workouts_mock
-            state.file_loaded = True
-            state.best_segments_rows = []
-            state.best_segments_loading = False
-            state.best_segments_loaded = False
+        monkeypatch.setattr(state, "workouts", workouts_mock)
+        monkeypatch.setattr(state, "file_loaded", True)
+        monkeypatch.setattr(state, "best_segments_rows", [])
+        monkeypatch.setattr(state, "best_segments_loading", False)
+        monkeypatch.setattr(state, "best_segments_loaded", False)
 
-            with patch("ui.layout.render_best_segments_tab.refresh"):
-                await layout.load_best_segments_data(force=True)
+        with patch("ui.layout.render_best_segments_tab.refresh"):
+            await layout.load_best_segments_data(force=True)
 
-            assert state.best_segments_rows == [
-                {
-                    "id": "1000",
-                    "distance": "1.0 km",
-                    "duration": "6 min 44 s",
-                    "elevation_change": "0.0 m",
-                    "average_speed": "8.91 km/h",
-                    "avg_power": "–",
-                    "avg_power_confidence_icon": "help_outline",
-                    "avg_power_confidence_tooltip": "No matching power data",
-                    "start_date": "9/16/25",
-                    "workout_ts": float(pd.Timestamp("2025-09-16").timestamp()),
-                    "children": [],
-                }
-            ]
-            workouts_mock.get_best_segments.assert_called_once_with(
-                distances=STANDARD_SEGMENT_DISTANCES,
-                start_date=None,
-                end_date=None,
-            )
-        finally:
-            state.workouts = original_workouts
-            state.file_loaded = original_file_loaded
-            state.best_segments_rows = original_rows
-            state.best_segments_loading = original_loading
-            state.best_segments_loaded = original_loaded
+        assert state.best_segments_rows == [
+            {
+                "id": "1000",
+                "distance": "1.0 km",
+                "duration": "6 min 44 s",
+                "elevation_change": "0.0 m",
+                "elevation_gain": "–",
+                "elevation_loss": "–",
+                "average_speed": "8.91 km/h",
+                "avg_power": "–",
+                "avg_power_confidence_icon": "help_outline",
+                "avg_power_confidence_tooltip": "No matching power data",
+                "start_date": "9/16/25",
+                "workout_ts": float(pd.Timestamp("2025-09-16").timestamp()),
+                "children": [],
+            }
+        ]
+        workouts_mock.get_best_segments.assert_called_once_with(
+            distances=STANDARD_SEGMENT_DISTANCES,
+            start_date=None,
+            end_date=None,
+        )
 
-    async def test_load_best_segments_data_formats_special_distance_labels(self) -> None:
+    async def test_load_best_segments_data_formats_special_distance_labels(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         """Distances under 1km are in meters, half/full marathon are shown by name."""
-        original_workouts: Any = state.workouts
-        original_file_loaded = state.file_loaded
-        original_rows = state.best_segments_rows
-        original_loading = state.best_segments_loading
-        original_loaded = state.best_segments_loaded
-
         workouts_mock = MagicMock()
         workouts_mock.get_best_segments.return_value = pd.DataFrame(
             [
@@ -126,41 +113,30 @@ class TestBestSegmentsTabData:
         )
         workouts_mock.annotate_segments_with_power.side_effect = _annotate_with_missing_power
 
-        try:
-            state.workouts = workouts_mock
-            state.file_loaded = True
-            state.best_segments_rows = []
-            state.best_segments_loading = False
-            state.best_segments_loaded = False
+        monkeypatch.setattr(state, "workouts", workouts_mock)
+        monkeypatch.setattr(state, "file_loaded", True)
+        monkeypatch.setattr(state, "best_segments_rows", [])
+        monkeypatch.setattr(state, "best_segments_loading", False)
+        monkeypatch.setattr(state, "best_segments_loaded", False)
 
-            with patch("ui.layout.render_best_segments_tab.refresh"):
-                await layout.load_best_segments_data(force=True)
+        with patch("ui.layout.render_best_segments_tab.refresh"):
+            await layout.load_best_segments_data(force=True)
 
-            assert [row["distance"] for row in state.best_segments_rows] == [
-                "100 m",
-                "Half-marathon",
-                "Marathon",
-            ]
-            assert [row["duration"] for row in state.best_segments_rows] == [
-                "20 s",
-                "1 h 23 min 20 s",
-                "2 h 46 min 40 s",
-            ]
-        finally:
-            state.workouts = original_workouts
-            state.file_loaded = original_file_loaded
-            state.best_segments_rows = original_rows
-            state.best_segments_loading = original_loading
-            state.best_segments_loaded = original_loaded
+        assert [row["distance"] for row in state.best_segments_rows] == [
+            "100 m",
+            "Half-marathon",
+            "Marathon",
+        ]
+        assert [row["duration"] for row in state.best_segments_rows] == [
+            "20 s",
+            "1 h 23 min 20 s",
+            "2 h 46 min 40 s",
+        ]
 
-    async def test_load_best_segments_data_renders_nan_power_as_dash(self) -> None:
+    async def test_load_best_segments_data_renders_nan_power_as_dash(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         """NaN segment power should be shown as missing value, not as literal nan W."""
-        original_workouts: Any = state.workouts
-        original_file_loaded = state.file_loaded
-        original_rows = state.best_segments_rows
-        original_loading = state.best_segments_loading
-        original_loaded = state.best_segments_loaded
-
         workouts_mock = MagicMock()
         workouts_mock.get_best_segments.return_value = pd.DataFrame(
             [
@@ -173,31 +149,21 @@ class TestBestSegmentsTabData:
         )
         workouts_mock.annotate_segments_with_power.side_effect = _annotate_with_nan_power
 
-        try:
-            state.workouts = workouts_mock
-            state.file_loaded = True
-            state.best_segments_rows = []
-            state.best_segments_loading = False
-            state.best_segments_loaded = False
+        monkeypatch.setattr(state, "workouts", workouts_mock)
+        monkeypatch.setattr(state, "file_loaded", True)
+        monkeypatch.setattr(state, "best_segments_rows", [])
+        monkeypatch.setattr(state, "best_segments_loading", False)
+        monkeypatch.setattr(state, "best_segments_loaded", False)
 
-            with patch("ui.layout.render_best_segments_tab.refresh"):
-                await layout.load_best_segments_data(force=True)
+        with patch("ui.layout.render_best_segments_tab.refresh"):
+            await layout.load_best_segments_data(force=True)
 
-            assert state.best_segments_rows[0]["avg_power"] == "–"
-        finally:
-            state.workouts = original_workouts
-            state.file_loaded = original_file_loaded
-            state.best_segments_rows = original_rows
-            state.best_segments_loading = original_loading
-            state.best_segments_loaded = original_loaded
+        assert state.best_segments_rows[0]["avg_power"] == "–"
 
-    async def test_load_best_segments_data_formats_date_by_language(self) -> None:
+    async def test_load_best_segments_data_formats_date_by_language(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         """Date formatting should follow selected language (fr: dd/mm/yyyy)."""
-        original_workouts: Any = state.workouts
-        original_file_loaded = state.file_loaded
-        original_rows = state.best_segments_rows
-        original_loading = state.best_segments_loading
-        original_loaded = state.best_segments_loaded
 
         workouts_mock = MagicMock()
         workouts_mock.get_best_segments.return_value = pd.DataFrame(
@@ -211,144 +177,106 @@ class TestBestSegmentsTabData:
         )
         workouts_mock.annotate_segments_with_power.side_effect = _annotate_with_missing_power
 
-        try:
-            state.workouts = workouts_mock
-            state.file_loaded = True
-            state.best_segments_rows = []
-            state.best_segments_loading = False
-            state.best_segments_loaded = False
+        monkeypatch.setattr(state, "workouts", workouts_mock)
+        monkeypatch.setattr(state, "file_loaded", True)
+        monkeypatch.setattr(state, "best_segments_rows", [])
+        monkeypatch.setattr(state, "best_segments_loading", False)
+        monkeypatch.setattr(state, "best_segments_loaded", False)
 
-            with (
-                patch("ui.best_segments.get_language", return_value="fr"),
-                patch("ui.layout.render_best_segments_tab.refresh"),
-            ):
-                await layout.load_best_segments_data(force=True)
+        with (
+            patch("ui.best_segments.get_language", return_value="fr"),
+            patch("ui.layout.render_best_segments_tab.refresh"),
+        ):
+            await layout.load_best_segments_data(force=True)
 
-            assert state.best_segments_rows[0]["start_date"] == "16/09/2025"
-        finally:
-            state.workouts = original_workouts
-            state.file_loaded = original_file_loaded
-            state.best_segments_rows = original_rows
-            state.best_segments_loading = original_loading
-            state.best_segments_loaded = original_loaded
+        assert state.best_segments_rows[0]["start_date"] == "16/09/2025"
 
-    async def test_load_best_segments_data_populates_rows(self) -> None:
+    async def test_load_best_segments_data_populates_rows(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         """Loader should set loading flags, populate rows, and mark data as loaded."""
-        original_file_loaded = state.file_loaded
-        original_rows = state.best_segments_rows
-        original_loading = state.best_segments_loading
-        original_loaded = state.best_segments_loaded
 
         expected_rows = [{"distance": "1.0 km"}]
 
-        try:
-            state.file_loaded = True
-            state.best_segments_rows = []
-            state.best_segments_loading = False
-            state.best_segments_loaded = False
+        monkeypatch.setattr(state, "file_loaded", True)
+        monkeypatch.setattr(state, "best_segments_rows", [])
+        monkeypatch.setattr(state, "best_segments_loading", False)
+        monkeypatch.setattr(state, "best_segments_loaded", False)
 
-            with (
-                patch("ui.layout.render_best_segments_tab.refresh") as refresh_mock,
-                patch(
-                    "ui.best_segments.asyncio.to_thread", new=AsyncMock(return_value=expected_rows)
-                ),
-            ):
-                await layout.load_best_segments_data()
+        with (
+            patch("ui.layout.render_best_segments_tab.refresh") as refresh_mock,
+            patch("ui.best_segments.asyncio.to_thread", new=AsyncMock(return_value=expected_rows)),
+        ):
+            await layout.load_best_segments_data()
 
-            assert state.best_segments_rows == expected_rows
-            assert state.best_segments_loaded is True
-            assert state.best_segments_loading is False
-            assert refresh_mock.call_count == 2
-        finally:
-            state.file_loaded = original_file_loaded
-            state.best_segments_rows = original_rows
-            state.best_segments_loading = original_loading
-            state.best_segments_loaded = original_loaded
+        assert state.best_segments_rows == expected_rows
+        assert state.best_segments_loaded is True
+        assert state.best_segments_loading is False
+        assert refresh_mock.call_count == 2
 
-    async def test_load_best_segments_data_returns_early_when_file_not_loaded(self) -> None:
+    async def test_load_best_segments_data_returns_early_when_file_not_loaded(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         """Loader should do nothing when no export file is loaded."""
-        original_file_loaded = state.file_loaded
-        original_rows = state.best_segments_rows
-        original_loading = state.best_segments_loading
-        original_loaded = state.best_segments_loaded
 
-        try:
-            state.file_loaded = False
-            state.best_segments_rows = [{"distance": "existing"}]
-            state.best_segments_loading = False
-            state.best_segments_loaded = False
+        monkeypatch.setattr(state, "file_loaded", False)
+        monkeypatch.setattr(state, "best_segments_rows", [{"distance": "existing"}])
+        monkeypatch.setattr(state, "best_segments_loading", False)
+        monkeypatch.setattr(state, "best_segments_loaded", False)
 
-            with (
-                patch("ui.layout.render_best_segments_tab.refresh") as refresh_mock,
-                patch("ui.best_segments.asyncio.to_thread", new=AsyncMock()) as to_thread_mock,
-            ):
-                await layout.load_best_segments_data()
+        with (
+            patch("ui.layout.render_best_segments_tab.refresh") as refresh_mock,
+            patch("ui.best_segments.asyncio.to_thread", new=AsyncMock()) as to_thread_mock,
+        ):
+            await layout.load_best_segments_data()
 
-            assert state.best_segments_rows == [{"distance": "existing"}]
-            assert state.best_segments_loading is False
-            assert state.best_segments_loaded is False
-            refresh_mock.assert_not_called()
-            to_thread_mock.assert_not_called()
-        finally:
-            state.file_loaded = original_file_loaded
-            state.best_segments_rows = original_rows
-            state.best_segments_loading = original_loading
-            state.best_segments_loaded = original_loaded
+        assert state.best_segments_rows == [{"distance": "existing"}]
+        assert state.best_segments_loading is False
+        assert state.best_segments_loaded is False
+        refresh_mock.assert_not_called()
+        to_thread_mock.assert_not_called()
 
-    async def test_load_best_segments_data_returns_early_when_already_loading(self) -> None:
+    async def test_load_best_segments_data_returns_early_when_already_loading(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         """Concurrent calls should return immediately when loading is already in progress."""
-        original_file_loaded = state.file_loaded
-        original_loading = state.best_segments_loading
-        original_loaded = state.best_segments_loaded
 
-        try:
-            state.file_loaded = True
-            state.best_segments_loading = True
-            state.best_segments_loaded = False
+        monkeypatch.setattr(state, "file_loaded", True)
+        monkeypatch.setattr(state, "best_segments_loading", True)
+        monkeypatch.setattr(state, "best_segments_loaded", False)
 
-            with (
-                patch("ui.layout.render_best_segments_tab.refresh") as refresh_mock,
-                patch("ui.best_segments.asyncio.to_thread", new=AsyncMock()) as to_thread_mock,
-            ):
-                await layout.load_best_segments_data(force=True)
+        with (
+            patch("ui.layout.render_best_segments_tab.refresh") as refresh_mock,
+            patch("ui.best_segments.asyncio.to_thread", new=AsyncMock()) as to_thread_mock,
+        ):
+            await layout.load_best_segments_data(force=True)
 
-            refresh_mock.assert_not_called()
-            to_thread_mock.assert_not_called()
-            assert state.best_segments_loading is True
-        finally:
-            state.file_loaded = original_file_loaded
-            state.best_segments_loading = original_loading
-            state.best_segments_loaded = original_loaded
+        refresh_mock.assert_not_called()
+        to_thread_mock.assert_not_called()
+        assert state.best_segments_loading is True
 
-    async def test_load_best_segments_data_returns_early_when_loaded_and_not_forced(self) -> None:
+    async def test_load_best_segments_data_returns_early_when_loaded_and_not_forced(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         """Cached results should not be recomputed unless force=True."""
-        original_file_loaded = state.file_loaded
-        original_loading = state.best_segments_loading
-        original_loaded = state.best_segments_loaded
 
-        try:
-            state.file_loaded = True
-            state.best_segments_loading = False
-            state.best_segments_loaded = True
+        monkeypatch.setattr(state, "file_loaded", True)
+        monkeypatch.setattr(state, "best_segments_loading", False)
+        monkeypatch.setattr(state, "best_segments_loaded", True)
 
-            with (
-                patch("ui.layout.render_best_segments_tab.refresh") as refresh_mock,
-                patch("ui.best_segments.asyncio.to_thread", new=AsyncMock()) as to_thread_mock,
-            ):
-                await layout.load_best_segments_data(force=False)
+        with (
+            patch("ui.layout.render_best_segments_tab.refresh") as refresh_mock,
+            patch("ui.best_segments.asyncio.to_thread", new=AsyncMock()) as to_thread_mock,
+        ):
+            await layout.load_best_segments_data(force=False)
 
-            refresh_mock.assert_not_called()
-            to_thread_mock.assert_not_called()
-        finally:
-            state.file_loaded = original_file_loaded
-            state.best_segments_loading = original_loading
-            state.best_segments_loaded = original_loaded
+        refresh_mock.assert_not_called()
+        to_thread_mock.assert_not_called()
 
-    def test_build_best_segments_rows_skips_empty_groups(self) -> None:
+    def test_build_best_segments_rows_skips_empty_groups(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         """Groups with no records should be ignored instead of raising errors."""
-
-        original_workouts: Any = state.workouts
-        original_range = state.date_range_text
 
         class _GroupFrame:
             """Minimal frame-like object exposing only methods used by builder."""
@@ -395,63 +323,48 @@ class TestBestSegmentsTabData:
         )
         workouts_mock.annotate_segments_with_power.side_effect = _annotate_passthrough
 
-        try:
-            state.workouts = workouts_mock
-            state.date_range_text = ""
-            build_rows = cast(
-                Callable[[], list[dict[str, Any]]],
-                getattr(best_segments_module, "_build_best_segments_rows"),
-            )
-            with patch("ui.best_segments.get_language", return_value="en"):
-                rows = build_rows()
+        monkeypatch.setattr(state, "workouts", workouts_mock)
+        monkeypatch.setattr(state, "date_range_text", "")
+        build_rows = cast(
+            Callable[[], list[dict[str, Any]]],
+            getattr(best_segments_module, "_build_best_segments_rows"),
+        )
+        with patch("ui.best_segments.get_language", return_value="en"):
+            rows = build_rows()
 
-            assert len(rows) == 1
-            assert rows[0]["id"] == "5000"
-            assert rows[0]["distance"] == "5.0 km"
-        finally:
-            state.workouts = original_workouts
-            state.date_range_text = original_range
+        assert len(rows) == 1
+        assert rows[0]["id"] == "5000"
+        assert rows[0]["distance"] == "5.0 km"
 
-    async def test_load_best_segments_data_logs_and_resets_when_background_fails(self) -> None:
+    async def test_load_best_segments_data_logs_and_resets_when_background_fails(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         """Background compute errors should be logged and loading flag reset."""
-        original_file_loaded = state.file_loaded
-        original_rows = state.best_segments_rows
-        original_loading = state.best_segments_loading
-        original_loaded = state.best_segments_loaded
 
-        try:
-            state.file_loaded = True
-            state.best_segments_rows = []
-            state.best_segments_loading = False
-            state.best_segments_loaded = False
+        monkeypatch.setattr(state, "file_loaded", True)
+        monkeypatch.setattr(state, "best_segments_rows", [])
+        monkeypatch.setattr(state, "best_segments_loading", False)
+        monkeypatch.setattr(state, "best_segments_loaded", False)
 
-            with (
-                patch("ui.layout.render_best_segments_tab.refresh") as refresh_mock,
-                patch("ui.best_segments._logger.exception") as exception_mock,
-                patch(
-                    "ui.best_segments.asyncio.to_thread",
-                    new=AsyncMock(side_effect=RuntimeError("boom")),
-                ),
-            ):
-                await layout.load_best_segments_data(force=True)
+        with (
+            patch("ui.layout.render_best_segments_tab.refresh") as refresh_mock,
+            patch("ui.best_segments._logger.exception") as exception_mock,
+            patch(
+                "ui.best_segments.asyncio.to_thread",
+                new=AsyncMock(side_effect=RuntimeError("boom")),
+            ),
+        ):
+            await layout.load_best_segments_data(force=True)
 
-            exception_mock.assert_called_once()
-            assert state.best_segments_loading is False
-            assert state.best_segments_loaded is False
-            assert refresh_mock.call_count == 2
-        finally:
-            state.file_loaded = original_file_loaded
-            state.best_segments_rows = original_rows
-            state.best_segments_loading = original_loading
-            state.best_segments_loaded = original_loaded
+        exception_mock.assert_called_once()
+        assert state.best_segments_loading is False
+        assert state.best_segments_loaded is False
+        assert refresh_mock.call_count == 2
 
-    async def test_load_best_segments_data_skips_rows_without_start_date(self) -> None:
+    async def test_load_best_segments_data_skips_rows_without_start_date(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         """Rows without a valid startDate should be filtered out during loading."""
-        original_workouts: Any = state.workouts
-        original_file_loaded = state.file_loaded
-        original_rows = state.best_segments_rows
-        original_loading = state.best_segments_loading
-        original_loaded = state.best_segments_loaded
 
         workouts_mock = MagicMock()
         workouts_mock.get_best_segments.return_value = pd.DataFrame(
@@ -465,67 +378,57 @@ class TestBestSegmentsTabData:
         )
         workouts_mock.annotate_segments_with_power.side_effect = _annotate_with_missing_power
 
-        try:
-            state.workouts = workouts_mock
-            state.file_loaded = True
-            state.best_segments_rows = []
-            state.best_segments_loading = False
-            state.best_segments_loaded = False
+        monkeypatch.setattr(state, "workouts", workouts_mock)
+        monkeypatch.setattr(state, "file_loaded", True)
+        monkeypatch.setattr(state, "best_segments_rows", [])
+        monkeypatch.setattr(state, "best_segments_loading", False)
+        monkeypatch.setattr(state, "best_segments_loaded", False)
 
-            with patch("ui.layout.render_best_segments_tab.refresh"):
-                await layout.load_best_segments_data(force=True)
+        with patch("ui.layout.render_best_segments_tab.refresh"):
+            await layout.load_best_segments_data(force=True)
 
-            assert state.best_segments_rows == []
-            assert state.best_segments_loaded is True
-        finally:
-            state.workouts = original_workouts
-            state.file_loaded = original_file_loaded
-            state.best_segments_rows = original_rows
-            state.best_segments_loading = original_loading
-            state.best_segments_loaded = original_loaded
+        assert state.best_segments_rows == []
+        assert state.best_segments_loaded is True
 
 
 class TestBestSegmentsTabRendering:
     """Tests for best-segments tab rendering branches."""
 
-    def test_render_best_segments_tab_shows_loading_state(self) -> None:
+    def test_render_best_segments_tab_shows_loading_state(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         """Loading flag should render spinner state and skip table rendering."""
-        original_loading = state.best_segments_loading
-        original_loaded = state.best_segments_loaded
 
-        try:
-            state.best_segments_loading = True
-            state.best_segments_loaded = False
+        monkeypatch.setattr(state, "best_segments_loading", True)
+        monkeypatch.setattr(state, "best_segments_loaded", False)
 
-            with (
-                patch("ui.best_segments.ui.card", return_value=DummyContext()),
-                patch("ui.best_segments.ui.row", return_value=DummyContext()),
-                patch("ui.best_segments.ui.spinner") as spinner_mock,
-                patch("ui.best_segments.ui.label") as label_mock,
-                patch("ui.best_segments.ui.table") as table_mock,
-            ):
-                layout.render_best_segments_tab.func()
+        with (
+            patch("ui.best_segments.ui.card", return_value=DummyContext()),
+            patch("ui.best_segments.ui.row", return_value=DummyContext()),
+            patch("ui.best_segments.ui.spinner") as spinner_mock,
+            patch("ui.best_segments.ui.label") as label_mock,
+            patch("ui.best_segments.ui.table") as table_mock,
+        ):
+            layout.render_best_segments_tab.func()
 
-            spinner_mock.assert_called_once()
-            assert any(
-                "Loading best segments" in str(call.args[0])
-                for call in label_mock.call_args_list
-                if call.args
-            )
-            table_mock.assert_not_called()
-        finally:
-            state.best_segments_loading = original_loading
-            state.best_segments_loaded = original_loaded
+        spinner_mock.assert_called_once()
+        assert any(
+            "Loading best segments" in str(call.args[0])
+            for call in label_mock.call_args_list
+            if call.args
+        )
+        table_mock.assert_not_called()
 
-    def test_render_best_segments_tab_renders_table_and_slots_when_loaded(self) -> None:
+    def test_render_best_segments_tab_renders_table_and_slots_when_loaded(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         """Loaded state should render table with custom header/body slots."""
-        original_rows = state.best_segments_rows
-        original_loading = state.best_segments_loading
-        original_loaded = state.best_segments_loaded
         table_stub = DummyTable()
 
-        try:
-            state.best_segments_rows = [
+        monkeypatch.setattr(
+            state,
+            "best_segments_rows",
+            [
                 {
                     "id": "1000",
                     "distance": "1.0 km",
@@ -536,114 +439,97 @@ class TestBestSegmentsTabRendering:
                     "start_date": "09/16/2025",
                     "children": [],
                 }
-            ]
-            state.best_segments_loading = False
-            state.best_segments_loaded = True
+            ],
+        )
+        monkeypatch.setattr(state, "best_segments_loading", False)
+        monkeypatch.setattr(state, "best_segments_loaded", True)
 
-            with (
-                patch("ui.best_segments.ui.card", return_value=DummyContext()),
-                patch("ui.best_segments.ui.label", return_value=DummyComponent()),
-                patch("ui.best_segments.ui.table", return_value=table_stub) as table_mock,
-            ):
-                layout.render_best_segments_tab.func()
+        with (
+            patch("ui.best_segments.ui.card", return_value=DummyContext()),
+            patch("ui.best_segments.ui.label", return_value=DummyComponent()),
+            patch("ui.best_segments.ui.table", return_value=table_stub) as table_mock,
+        ):
+            layout.render_best_segments_tab.func()
 
-            table_mock.assert_called_once()
-            assert len(table_stub.slots) == 2
-            assert table_stub.slots[0][0] == "header"
-            assert table_stub.slots[1][0] == "body"
-        finally:
-            state.best_segments_rows = original_rows
-            state.best_segments_loading = original_loading
-            state.best_segments_loaded = original_loaded
+        table_mock.assert_called_once()
+        assert len(table_stub.slots) == 2
+        assert table_stub.slots[0][0] == "header"
+        assert table_stub.slots[1][0] == "body"
+        columns = {column["name"] for column in table_mock.call_args.kwargs["columns"]}
+        assert {"elevation_change", "elevation_gain", "elevation_loss"} <= columns
+        assert "child.elevation_gain" in table_stub.slots[1][1]
+        assert "child.elevation_loss" in table_stub.slots[1][1]
 
-    def test_render_best_segments_tab_only_one_table_when_loaded(self) -> None:
+    def test_render_best_segments_tab_only_one_table_when_loaded(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         """Loaded state with no CP card should render exactly one table."""
-        original_rows = state.best_segments_rows
-        original_loading = state.best_segments_loading
-        original_loaded = state.best_segments_loaded
 
         table_stub = DummyTable()
 
-        try:
-            state.best_segments_rows = []
-            state.best_segments_loading = False
-            state.best_segments_loaded = True
+        monkeypatch.setattr(state, "best_segments_rows", [])
+        monkeypatch.setattr(state, "best_segments_loading", False)
+        monkeypatch.setattr(state, "best_segments_loaded", True)
 
-            with (
-                patch("ui.best_segments.ui.card", return_value=DummyContext()),
-                patch("ui.best_segments.ui.label", return_value=DummyComponent()),
-                patch("ui.best_segments.ui.table", return_value=table_stub) as table_mock,
-            ):
-                layout.render_best_segments_tab.func()
+        with (
+            patch("ui.best_segments.ui.card", return_value=DummyContext()),
+            patch("ui.best_segments.ui.label", return_value=DummyComponent()),
+            patch("ui.best_segments.ui.table", return_value=table_stub) as table_mock,
+        ):
+            layout.render_best_segments_tab.func()
 
-            # Only the best-segments table; CP card was removed
-            table_mock.assert_called_once()
-        finally:
-            state.best_segments_rows = original_rows
-            state.best_segments_loading = original_loading
-            state.best_segments_loaded = original_loaded
+        # Only the best-segments table; CP card was removed
+        table_mock.assert_called_once()
 
-    def test_render_best_segments_tab_registers_open_segment_detail_handler(self) -> None:
+    def test_render_best_segments_tab_registers_open_segment_detail_handler(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         """Loaded state should register an 'open_segment_detail' event handler on the table."""
-        original_rows = state.best_segments_rows
-        original_loading = state.best_segments_loading
-        original_loaded = state.best_segments_loaded
         table_stub = DummyTable()
 
-        try:
-            state.best_segments_rows = []
-            state.best_segments_loading = False
-            state.best_segments_loaded = True
+        monkeypatch.setattr(state, "best_segments_rows", [])
+        monkeypatch.setattr(state, "best_segments_loading", False)
+        monkeypatch.setattr(state, "best_segments_loaded", True)
 
-            with (
-                patch("ui.best_segments.ui.card", return_value=DummyContext()),
-                patch("ui.best_segments.ui.label", return_value=DummyComponent()),
-                patch("ui.best_segments.ui.table", return_value=table_stub),
-            ):
-                layout.render_best_segments_tab.func()
+        with (
+            patch("ui.best_segments.ui.card", return_value=DummyContext()),
+            patch("ui.best_segments.ui.label", return_value=DummyComponent()),
+            patch("ui.best_segments.ui.table", return_value=table_stub),
+        ):
+            layout.render_best_segments_tab.func()
 
-            assert "open_segment_detail" in table_stub._event_handlers
-        finally:
-            state.best_segments_rows = original_rows
-            state.best_segments_loading = original_loading
-            state.best_segments_loaded = original_loaded
+        assert "open_segment_detail" in table_stub._event_handlers
 
-    def test_render_best_segments_tab_event_handler_opens_detail(self) -> None:
+    def test_render_best_segments_tab_event_handler_opens_detail(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         """Firing 'open_segment_detail' with a known timestamp should open the workout modal."""
-        original_rows = state.best_segments_rows
-        original_loading = state.best_segments_loading
-        original_loaded = state.best_segments_loaded
         table_stub = DummyTable()
         opened_indices: list[int] = []
 
         ts = float(pd.Timestamp("2025-09-16").timestamp())
         workout_row = {"date_sort": ts, "id": "some_id"}
 
-        try:
-            state.best_segments_rows = []
-            state.best_segments_loading = False
-            state.best_segments_loaded = True
+        monkeypatch.setattr(state, "best_segments_rows", [])
+        monkeypatch.setattr(state, "best_segments_loading", False)
+        monkeypatch.setattr(state, "best_segments_loaded", True)
 
-            with (
-                patch("ui.best_segments.ui.card", return_value=DummyContext()),
-                patch("ui.best_segments.ui.label", return_value=DummyComponent()),
-                patch("ui.best_segments.ui.table", return_value=table_stub),
-                patch("ui.best_segments._build_workout_rows", return_value=[workout_row]),
-                patch(
-                    "ui.best_segments.create_workout_detail_modal",
-                    return_value=lambda idx: opened_indices.append(idx),
-                ),
-            ):
-                layout.render_best_segments_tab.func()
-                # Fire the event inside the patch context: the handler performs
-                # lazy initialisation on first call, so the patches must be active.
-                table_stub.fire("open_segment_detail", ts)
+        with (
+            patch("ui.best_segments.ui.card", return_value=DummyContext()),
+            patch("ui.best_segments.ui.label", return_value=DummyComponent()),
+            patch("ui.best_segments.ui.table", return_value=table_stub),
+            patch("ui.best_segments._build_workout_rows", return_value=[workout_row]),
+            patch(
+                "ui.best_segments.create_workout_detail_modal",
+                return_value=lambda idx: opened_indices.append(idx),
+            ),
+        ):
+            layout.render_best_segments_tab.func()
+            # Fire the event inside the patch context: the handler performs
+            # lazy initialisation on first call, so the patches must be active.
+            table_stub.fire("open_segment_detail", ts)
 
-            assert opened_indices == [0]
-        finally:
-            state.best_segments_rows = original_rows
-            state.best_segments_loading = original_loading
-            state.best_segments_loaded = original_loaded
+        assert opened_indices == [0]
 
 
 class TestBestSegmentsHelpers:
@@ -708,13 +594,10 @@ class TestBestSegmentsHelpers:
 
         assert _format_elevation(50.5, "m") == "50.5 m"
 
-    async def test_load_best_segments_data_uses_imperial_units(self) -> None:
+    async def test_load_best_segments_data_uses_imperial_units(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         """When unit system is imperial, segments should show mi and ft."""
-        original_workouts: Any = state.workouts
-        original_file_loaded = state.file_loaded
-        original_rows = state.best_segments_rows
-        original_loading = state.best_segments_loading
-        original_loaded = state.best_segments_loaded
 
         workouts_mock = MagicMock()
         workouts_mock.get_best_segments.return_value = pd.DataFrame(
@@ -729,31 +612,24 @@ class TestBestSegmentsHelpers:
         )
         workouts_mock.annotate_segments_with_power.side_effect = _annotate_with_missing_power
 
-        try:
-            state.workouts = workouts_mock
-            state.file_loaded = True
-            state.best_segments_rows = []
-            state.best_segments_loading = False
-            state.best_segments_loaded = False
+        monkeypatch.setattr(state, "workouts", workouts_mock)
+        monkeypatch.setattr(state, "file_loaded", True)
+        monkeypatch.setattr(state, "best_segments_rows", [])
+        monkeypatch.setattr(state, "best_segments_loading", False)
+        monkeypatch.setattr(state, "best_segments_loaded", False)
 
-            with (
-                patch("ui.layout.render_best_segments_tab.refresh"),
-                patch("ui.best_segments.get_distance_unit", return_value="mi"),
-                patch("ui.best_segments.get_elevation_unit", return_value="ft"),
-            ):
-                await layout.load_best_segments_data(force=True)
+        with (
+            patch("ui.layout.render_best_segments_tab.refresh"),
+            patch("ui.best_segments.get_distance_unit", return_value="mi"),
+            patch("ui.best_segments.get_elevation_unit", return_value="ft"),
+        ):
+            await layout.load_best_segments_data(force=True)
 
-            assert state.best_segments_rows
-            row = state.best_segments_rows[0]
-            assert row["distance"].endswith("mi")
-            assert row["elevation_change"].endswith("ft")
-            assert row["average_speed"].endswith("mi/h")
-        finally:
-            state.workouts = original_workouts
-            state.file_loaded = original_file_loaded
-            state.best_segments_rows = original_rows
-            state.best_segments_loading = original_loading
-            state.best_segments_loaded = original_loaded
+        assert state.best_segments_rows
+        row = state.best_segments_rows[0]
+        assert row["distance"].endswith("mi")
+        assert row["elevation_change"].endswith("ft")
+        assert row["average_speed"].endswith("mi/h")
 
 
 def test_render_body_tab_change_to_running_schedules_async_load(
@@ -856,83 +732,77 @@ def _dummy_tab_factory(name: str, _label: str) -> DummyTab:
     return DummyTab(name)
 
 
-def test_render_body_initializes_tabs_from_state() -> None:
+def test_render_body_initializes_tabs_from_state(monkeypatch: pytest.MonkeyPatch) -> None:
     """render_body() should restore the previously selected tab from state, not force 'summary'."""
     tabs_created, tab_panels_calls, fake_app = _make_render_body_stubs()
     tab_panels_factory = _make_tab_panels_factory(tab_panels_calls)
 
-    original_tab = state.selected_main_tab
-    try:
-        state.selected_main_tab = "activities"
+    monkeypatch.setattr(state, "selected_main_tab", "activities")
 
-        with (
-            patch("ui.layout.ui.row", return_value=DummyContext()),
-            patch("ui.layout.ui.input", return_value=DummyComponent()),
-            patch("ui.layout.ui.button", return_value=DummyComponent()),
-            patch("ui.layout.ui.spinner", return_value=DummyComponent()),
-            patch("ui.layout.ui.label", return_value=DummyComponent()),
-            patch("ui.layout.app", fake_app),
-            patch("ui.layout.ui.tabs", side_effect=_make_tabs_factory(tabs_created)),
-            patch("ui.layout.ui.tab", side_effect=_dummy_tab_factory),
-            patch("ui.layout.ui.tab_panels", side_effect=tab_panels_factory),
-            patch("ui.layout.ui.tab_panel", return_value=DummyContext()),
-            patch("ui.layout.stat_card"),
-            patch("ui.layout.render_activity_graphs"),
-            patch("ui.layout.render_trends_tab"),
-            patch("ui.layout.render_health_data_tab"),
-            patch("ui.layout.render_running_tab"),
-            patch("ui.layout.render_workout_table"),
-            patch("ui.layout.render_best_segments_tab"),
-            patch("ui.layout.render_distance_range_selector"),
-            patch("ui.layout.render_duration_range_selector"),
-        ):
-            layout.render_body()
+    with (
+        patch("ui.layout.ui.row", return_value=DummyContext()),
+        patch("ui.layout.ui.input", return_value=DummyComponent()),
+        patch("ui.layout.ui.button", return_value=DummyComponent()),
+        patch("ui.layout.ui.spinner", return_value=DummyComponent()),
+        patch("ui.layout.ui.label", return_value=DummyComponent()),
+        patch("ui.layout.app", fake_app),
+        patch("ui.layout.ui.tabs", side_effect=_make_tabs_factory(tabs_created)),
+        patch("ui.layout.ui.tab", side_effect=_dummy_tab_factory),
+        patch("ui.layout.ui.tab_panels", side_effect=tab_panels_factory),
+        patch("ui.layout.ui.tab_panel", return_value=DummyContext()),
+        patch("ui.layout.stat_card"),
+        patch("ui.layout.render_activity_graphs"),
+        patch("ui.layout.render_trends_tab"),
+        patch("ui.layout.render_health_data_tab"),
+        patch("ui.layout.render_running_tab"),
+        patch("ui.layout.render_workout_table"),
+        patch("ui.layout.render_best_segments_tab"),
+        patch("ui.layout.render_distance_range_selector"),
+        patch("ui.layout.render_duration_range_selector"),
+    ):
+        layout.render_body()
 
-        assert tabs_created
-        assert tabs_created[0].value == "activities"
-        assert "best_segments" in layout._MAIN_TABS
-        assert tab_panels_calls
-        assert tab_panels_calls[0]["kwargs"].get("value") == "activities"
-    finally:
-        state.selected_main_tab = original_tab
+    assert tabs_created
+    assert tabs_created[0].value == "activities"
+    assert "best_segments" in layout._MAIN_TABS
+    assert tab_panels_calls
+    assert tab_panels_calls[0]["kwargs"].get("value") == "activities"
 
 
-def test_render_body_defaults_tabs_to_summary_when_state_empty() -> None:
+def test_render_body_defaults_tabs_to_summary_when_state_empty(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     """render_body() should default to 'summary' tab when state has no stored tab."""
     tabs_created, tab_panels_calls, fake_app = _make_render_body_stubs()
     tab_panels_factory = _make_tab_panels_factory(tab_panels_calls)
 
-    original_tab = state.selected_main_tab
-    try:
-        state.selected_main_tab = ""
+    monkeypatch.setattr(state, "selected_main_tab", "")
 
-        with (
-            patch("ui.layout.ui.row", return_value=DummyContext()),
-            patch("ui.layout.ui.input", return_value=DummyComponent()),
-            patch("ui.layout.ui.button", return_value=DummyComponent()),
-            patch("ui.layout.ui.spinner", return_value=DummyComponent()),
-            patch("ui.layout.ui.label", return_value=DummyComponent()),
-            patch("ui.layout.app", fake_app),
-            patch("ui.layout.ui.tabs", side_effect=_make_tabs_factory(tabs_created)),
-            patch("ui.layout.ui.tab", side_effect=_dummy_tab_factory),
-            patch("ui.layout.ui.tab_panels", side_effect=tab_panels_factory),
-            patch("ui.layout.ui.tab_panel", return_value=DummyContext()),
-            patch("ui.layout.stat_card"),
-            patch("ui.layout.render_activity_graphs"),
-            patch("ui.layout.render_trends_tab"),
-            patch("ui.layout.render_health_data_tab"),
-            patch("ui.layout.render_running_tab"),
-            patch("ui.layout.render_workout_table"),
-            patch("ui.layout.render_best_segments_tab"),
-            patch("ui.layout.render_distance_range_selector"),
-            patch("ui.layout.render_duration_range_selector"),
-        ):
-            layout.render_body()
+    with (
+        patch("ui.layout.ui.row", return_value=DummyContext()),
+        patch("ui.layout.ui.input", return_value=DummyComponent()),
+        patch("ui.layout.ui.button", return_value=DummyComponent()),
+        patch("ui.layout.ui.spinner", return_value=DummyComponent()),
+        patch("ui.layout.ui.label", return_value=DummyComponent()),
+        patch("ui.layout.app", fake_app),
+        patch("ui.layout.ui.tabs", side_effect=_make_tabs_factory(tabs_created)),
+        patch("ui.layout.ui.tab", side_effect=_dummy_tab_factory),
+        patch("ui.layout.ui.tab_panels", side_effect=tab_panels_factory),
+        patch("ui.layout.ui.tab_panel", return_value=DummyContext()),
+        patch("ui.layout.stat_card"),
+        patch("ui.layout.render_activity_graphs"),
+        patch("ui.layout.render_trends_tab"),
+        patch("ui.layout.render_health_data_tab"),
+        patch("ui.layout.render_running_tab"),
+        patch("ui.layout.render_workout_table"),
+        patch("ui.layout.render_best_segments_tab"),
+        patch("ui.layout.render_distance_range_selector"),
+        patch("ui.layout.render_duration_range_selector"),
+    ):
+        layout.render_body()
 
-        assert tabs_created
-        assert tabs_created[0].value == "summary"
-        assert "best_segments" in layout._MAIN_TABS
-        assert tab_panels_calls
-        assert tab_panels_calls[0]["kwargs"].get("value") == "summary"
-    finally:
-        state.selected_main_tab = original_tab
+    assert tabs_created
+    assert tabs_created[0].value == "summary"
+    assert "best_segments" in layout._MAIN_TABS
+    assert tab_panels_calls
+    assert tab_panels_calls[0]["kwargs"].get("value") == "summary"

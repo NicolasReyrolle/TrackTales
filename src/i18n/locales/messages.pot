@@ -4,9 +4,9 @@
 #
 msgid ""
 msgstr ""
-"Project-Id-Version: tracktales v2026.8.1\n"
+"Project-Id-Version: tracktales v2026.11.3\n"
 "Report-Msgid-Bugs-To: 405928+NicolasReyrolle@users.noreply.github.com\n"
-"POT-Creation-Date: 2026-09-10 11:49+0200\n"
+"POT-Creation-Date: 2026-12-01 19:50+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -278,10 +278,10 @@ msgstr ""
 msgid "Elevation"
 msgstr ""
 
-msgid "Elevation Change"
+msgid "Elevation Gain"
 msgstr ""
 
-msgid "Elevation Gain"
+msgid "Elevation Loss"
 msgstr ""
 
 msgid "Elevation by activity"
@@ -535,6 +535,9 @@ msgid "Most Elevation (Run)"
 msgstr ""
 
 msgid "Most Elevation (Walk/Hike)"
+msgstr ""
+
+msgid "Net Elevation Change"
 msgstr ""
 
 msgid "No activity-specific data available."

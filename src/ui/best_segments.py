@@ -70,8 +70,10 @@ def _format_speed(distance_m: float, duration_s: float, distance_unit: str) -> s
     return f"{speed:.2f} {unit_label}"
 
 
-def _format_elevation(elevation_change_m: float, elevation_unit: str) -> str:
+def _format_elevation(elevation_change_m: float | None, elevation_unit: str) -> str:
     """Return a formatted elevation change string."""
+    if elevation_change_m is None or pd.isna(elevation_change_m):
+        return "–"
     if elevation_unit == "ft":
         return f"{elevation_change_m * METERS_TO_FEET:.1f} ft"
     return f"{elevation_change_m:.1f} m"
@@ -84,6 +86,8 @@ def _format_segment_entry(
     start_date: Any,
     power_w: Any,
     power_confidence: Any,
+    elevation_gain_m: float | None,
+    elevation_loss_m: float | None,
     language_code: str,
     distance_unit: str,
     elevation_unit: str,
@@ -109,6 +113,8 @@ def _format_segment_entry(
         ),
         "duration": format_duration_label(duration_s),
         "elevation_change": _format_elevation(elevation_change_m, elevation_unit),
+        "elevation_gain": _format_elevation(elevation_gain_m, elevation_unit),
+        "elevation_loss": _format_elevation(elevation_loss_m, elevation_unit),
         "average_speed": _format_speed(distance_m, duration_s, distance_unit),
         "avg_power": avg_power_str,
         "avg_power_confidence_icon": str(confidence_cfg["icon"]),
@@ -147,6 +153,8 @@ def _build_distance_group_row(
             getattr(rec, "startDate"),
             getattr(rec, "segment_avg_power", None),
             getattr(rec, "segment_power_confidence", None),
+            getattr(rec, "elevation_gain_m", None),
+            getattr(rec, "elevation_loss_m", None),
             **kwargs,
         )
         for rec in records[1:]
@@ -161,6 +169,8 @@ def _build_distance_group_row(
             start_date,
             getattr(records[0], "segment_avg_power", None),
             getattr(records[0], "segment_power_confidence", None),
+            getattr(records[0], "elevation_gain_m", None),
+            getattr(records[0], "elevation_loss_m", None),
             **kwargs,
         ),
         "id": str(int(distance_m)),
@@ -232,9 +242,11 @@ def render_best_segments_tab() -> None:
             {"name": "duration", "label": t("Duration"), "field": "duration"},
             {
                 "name": "elevation_change",
-                "label": t("Elevation Change"),
+                "label": t("Net Elevation Change"),
                 "field": "elevation_change",
             },
+            {"name": "elevation_gain", "label": t("Elevation Gain"), "field": "elevation_gain"},
+            {"name": "elevation_loss", "label": t("Elevation Loss"), "field": "elevation_loss"},
             {
                 "name": "average_speed",
                 "label": t("Average Speed"),
@@ -327,6 +339,8 @@ def render_best_segments_tab() -> None:
                                     #{{ i + 2 }}&nbsp;&nbsp;
                                     {{ child.duration }}&nbsp;&nbsp;
                                     {{ child.elevation_change }}&nbsp;&nbsp;
+                                    ↑ {{ child.elevation_gain }}&nbsp;&nbsp;
+                                    ↓ {{ child.elevation_loss }}&nbsp;&nbsp;
                                     {{ child.average_speed }}&nbsp;&nbsp;
                                     {{ child.avg_power }}&nbsp;&nbsp;
                                     <q-icon

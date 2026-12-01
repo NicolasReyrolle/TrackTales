@@ -457,11 +457,28 @@ class WorkoutRoute:
             ``(duration_s, start_time, end_time, elevation_change_m)`` for the fastest window, or
             ``None`` if no valid segment exists.
         """
+        indices = self._find_fastest_segment_indices(segment_length_m, distance_scale_factor)
+        if indices is None:
+            return None
+        start_idx, end_idx = indices
+        start, end = self.points[start_idx], self.points[end_idx]
+        return (
+            (end.time - start.time).total_seconds(),
+            start.time,
+            end.time,
+            (end.altitude - start.altitude),
+        )
+
+    def _find_fastest_segment_indices(
+        self, segment_length_m: float, distance_scale_factor: float
+    ) -> tuple[int, int] | None:
+        """Return the exact point indices of the fastest segment."""
         if self.is_empty or segment_length_m <= 0 or len(self.points) < 2:
             return None
 
         cumulative_distances = self._cumulative_distances()
-        best: tuple[float, datetime, datetime, float] | None = None
+        best: tuple[int, int] | None = None
+        best_duration_s: float | None = None
         end_idx = 1
 
         for start_idx in range(len(self.points) - 1):
@@ -473,14 +490,9 @@ class WorkoutRoute:
                 break
 
             duration_s = (self.points[end_idx].time - self.points[start_idx].time).total_seconds()
-            elevation_change_m = self.points[end_idx].altitude - self.points[start_idx].altitude
-            if duration_s > 0 and (best is None or duration_s < best[0]):
-                best = (
-                    duration_s,
-                    self.points[start_idx].time,
-                    self.points[end_idx].time,
-                    elevation_change_m,
-                )
+            if duration_s > 0 and (best_duration_s is None or duration_s < best_duration_s):
+                best = (start_idx, end_idx)
+                best_duration_s = duration_s
 
         return best
 

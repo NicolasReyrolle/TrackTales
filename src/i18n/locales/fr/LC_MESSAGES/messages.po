@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: TrackTales 0.1.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-09-10 11:49+0200\n"
+"POT-Creation-Date: 2026-12-01 19:50+0100\n"
 "PO-Revision-Date: 2026-09-09 12:01+0200\n"
 "Last-Translator: \n"
 "Language: fr\n"
@@ -288,11 +288,11 @@ msgstr "Dénivelé"
 msgid "Elevation"
 msgstr "Dénivelé"
 
-msgid "Elevation Change"
-msgstr "Dénivelé"
-
 msgid "Elevation Gain"
 msgstr "Dénivelé positif"
+
+msgid "Elevation Loss"
+msgstr "Dénivelé négatif"
 
 msgid "Elevation by activity"
 msgstr "Dénivelé par activité"
@@ -552,6 +552,9 @@ msgstr "Dénivelé max (course)"
 
 msgid "Most Elevation (Walk/Hike)"
 msgstr "Dénivelé max (marche/randonnée)"
+
+msgid "Net Elevation Change"
+msgstr "Variation nette d'altitude"
 
 msgid "No activity-specific data available."
 msgstr "Aucune donnée spécifique à cette activité."

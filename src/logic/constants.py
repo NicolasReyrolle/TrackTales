@@ -35,3 +35,43 @@ MAX_REALISTIC_DISTANCE_SCALE_DEVIATION = 0.10
 # this accepts and stretches larger GPS shortfalls (but risks scaling corrupt/mismatched routes);
 # decreasing it rejects more interrupted routes and leaves their segment distances unscaled.
 MAX_GPS_INTERRUPTION_SCALE_FACTOR = 2.0
+
+# Race-time evaluation settings candidates for a future user settings UI.
+# Historical evidence cutoff. Zero retains all prior efforts; a positive value would retain only
+# efforts within that many days. Exponential recency weighting then controls their influence.
+RACE_EVALUATION_WINDOW_DAYS = 0
+
+# Exponential recency half-life in days. An effort loses half its weighting after this interval;
+# increasing this treats old efforts more similarly to recent efforts; decreasing it emphasizes
+# recent performances and can reduce the effective historical sample size.
+RACE_RECENCY_HALF_LIFE_DAYS = 180
+
+# Minimum number of qualifying recent efforts required for a race estimate.
+# Increasing this makes estimates more conservative; decreasing it increases speculative coverage.
+RACE_MIN_EVIDENCE_EFFORTS = 3
+
+# Minimum completed running workouts with known ascent used to fit the experimental elevation
+# model. Increasing this reduces sensitivity to small samples but yields fewer adjusted estimates.
+RACE_MIN_ELEVATION_CALIBRATION_EFFORTS = 20
+
+# Default expected race ascent in metres. Higher values request a hillier target course; zero
+# represents a flat target rather than an unknown course profile.
+RACE_DEFAULT_EXPECTED_ASCENT_M = 0.0
+
+# Minimum fraction of target distance represented by at least one effort.
+# Increasing this prevents more short-effort extrapolation; decreasing it permits weaker evidence.
+RACE_MIN_TARGET_DISTANCE_FRACTION = 0.5
+
+# Maximum factor by which evidence may be extrapolated from the longest recent effort.
+# Increasing this permits more extrapolation; decreasing it reports insufficient data more often.
+RACE_MAX_EXTRAPOLATION_FACTOR = 2.0
+
+# Canonical target distances and broad comparable-performance bands in metres.
+# Limits are intentionally documentary and should not be treated as race-specific guarantees.
+RACE_TARGET_DISTANCES_M = (5000, 10000, 21097, 42195)
+RACE_TARGET_TOLERANCE_FRACTIONS = {
+    5000: 0.20,
+    10000: 0.20,
+    21097: 0.10,
+    42195: 0.10,
+}

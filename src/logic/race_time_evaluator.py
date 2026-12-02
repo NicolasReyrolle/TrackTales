@@ -19,6 +19,8 @@ from logic.constants import (
 )
 from logic.workout_manager.workout_route import WorkoutRoute
 
+_CALIBRATION_VARIATION_NEEDED = "Calibration needs variation in both distance and ascent."
+
 
 @dataclass(frozen=True)
 class RaceEffort:
@@ -260,7 +262,7 @@ class RaceTimeEvaluator:
             if effort.elevation_gain_m is not None
         ]
         if min(ascents) == max(ascents):
-            return None, "Calibration needs variation in both distance and ascent."
+            return None, _CALIBRATION_VARIATION_NEEDED
         paces = [effort.duration_s / distance for effort, distance in zip(efforts, distances)]
         distance_mean = sum(w * x for w, x in zip(weights, distances, strict=True)) / weight_sum
         ascent_mean = sum(w * x for w, x in zip(weights, ascents, strict=True)) / weight_sum
@@ -275,12 +277,12 @@ class RaceTimeEvaluator:
         sxy = sum(w * x * y for w, x, _, y in centered)
         szy = sum(w * z * y for w, _, z, y in centered)
         if szz <= 0:
-            return None, "Calibration needs variation in both distance and ascent."
+            return None, _CALIBRATION_VARIATION_NEEDED
         if min(distances) == max(distances):
             coefficient = szy / szz
         else:
             if sxx <= 0:
-                return None, "Calibration needs variation in both distance and ascent."
+                return None, _CALIBRATION_VARIATION_NEEDED
             residual_variance = szz - sxz * sxz / sxx
             if residual_variance <= szz * 1e-12:
                 return None, "Distance and ascent do not vary independently enough for calibration."

@@ -6,10 +6,15 @@ from math import isfinite
 
 import pandas as pd
 
-from logic.constants import RACE_TARGET_DISTANCES_M, RACE_TARGET_TOLERANCE_FRACTIONS
+from logic.constants import (
+    RACE_FAST_SEGMENT_QUANTILE,
+    RACE_TARGET_DISTANCES_M,
+    RACE_TARGET_TOLERANCE_FRACTIONS,
+)
 from logic.race_time_evaluator import (
     BacktestCase,
     RaceEffort,
+    RaceEstimate,
     RaceEvaluation,
     RaceTimeEvaluator,
     _race_effort_from_workout,
@@ -18,6 +23,21 @@ from logic.race_time_evaluator import (
 from logic.workout_manager.segment_search import build_segment_row, find_fastest_segment_indices
 from logic.workout_manager.segments import WorkoutManagerSegmentsMixin
 from logic.workout_manager.workout_route import WorkoutRoute
+
+
+class _SegmentEvaluator(RaceTimeEvaluator):
+    def _candidate_estimates(
+        self, recent: list[RaceEffort], target_distance_m: float, evaluation_date: datetime
+    ) -> dict[str, RaceEstimate]:
+        estimates = super()._candidate_estimates(recent, target_distance_m, evaluation_date)
+        predicted = self._weighted_quantile(
+            self._riegel_projections(recent, target_distance_m),
+            self._recency_weights(recent, evaluation_date),
+            RACE_FAST_SEGMENT_QUANTILE,
+        )
+        if predicted > 0:
+            estimates["riegel_p10"] = RaceEstimate(predicted, "riegel_p10")
+        return estimates
 
 
 @dataclass(frozen=True)
@@ -99,7 +119,7 @@ def evaluate_segment_predictions(
     workouts: pd.DataFrame, evaluation_date: datetime, expected_ascent_m: float
 ) -> dict[int, RaceEvaluation]:
     """Evaluate segment evidence for each standard target at a completed-workout cutoff."""
-    evaluator = RaceTimeEvaluator()
+    evaluator = _SegmentEvaluator()
     sources = _segment_sources(workouts, evaluator)
     cutoff = _utc_naive(evaluation_date)
     results = {}
@@ -119,7 +139,7 @@ def backtest_segment_efforts(
     workouts: pd.DataFrame, targets: list[BacktestCase] | None = None
 ) -> list[BacktestCase]:
     """Compare fastest half-actual-distance segments from completed prior workouts."""
-    evaluator = RaceTimeEvaluator()
+    evaluator = _SegmentEvaluator()
     if targets is None:
         targets = evaluator.backtest(race_efforts_from_workouts(workouts))
     sources = _segment_sources(workouts, evaluator)

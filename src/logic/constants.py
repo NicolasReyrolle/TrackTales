@@ -46,6 +46,11 @@ RACE_EVALUATION_WINDOW_DAYS = 0
 # recent performances and can reduce the effective historical sample size.
 RACE_RECENCY_HALF_LIFE_DAYS = 180
 
+# Fixed percentile defining the experimental segment-based Riegel p10 candidate. Lower
+# percentiles favor faster efforts and are more sensitive to unusually fast segments; changing
+# this value would also require renaming the candidate and updating its documentation.
+RACE_FAST_SEGMENT_QUANTILE = 0.10
+
 # Minimum number of qualifying recent efforts required for a race estimate.
 # Increasing this makes estimates more conservative; decreasing it increases speculative coverage.
 RACE_MIN_EVIDENCE_EFFORTS = 3

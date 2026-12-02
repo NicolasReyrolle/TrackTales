@@ -89,10 +89,17 @@ Each method receives the same eligible evidence and recency weights:
    its speed and duration; use the weighted median, and solve for target duration by bisection.
    The computation assumes the evidence has the meaning of a comparable performance, which
    is not guaranteed for training runs.
+5. **Fast-segment Riegel (`riegel_p10`):** for segment evidence only, take the weighted 10th
+   percentile of the individual Riegel predictions instead of their weighted median. Sort
+   predicted durations from fastest to slowest and select the first whose cumulative recency
+   weight reaches 10% of the total. This is a percentile, not an average of the fastest 10%.
+   It is a provisional candidate and is reported alongside the original median Riegel.
 
 The weighted median is the first value whose cumulative sorted weight reaches half the total.
 Methods can be unavailable independently. Each uses recorded workout or segment durations,
 not a classification of race effort or physiological fitness.
+The faster percentile can be influenced by a single unusually fast or poorly measured segment.
+It retains the same GPS, evidence-count and extrapolation rules as the other segment methods.
 
 ## Experimental elevation comparison
 
@@ -126,7 +133,7 @@ gradient distribution, terrain, training intensity, pauses, measurement noise an
 can all confound it. Total ascent alone does not capture the course profile. Temperature and
 humidity, when present, are retained as context; no weather correction is performed.
 
-## Report and release criteria
+## Report and interpretation
 
 The console shows each evidence source and target band, the number of eligible target
 workouts, sufficient and insufficient cases, coverage (`sufficient / targets`), and each
@@ -141,12 +148,23 @@ extrapolation flag and an unavailable reason where applicable. Insufficient case
 the report. `all_evidence`, `known_ascent`, and `adjusted_ascent` identify the comparison;
 rows from different evidence sources must not be pooled as independent target workouts.
 
-The provisional candidate is **Riegel using GPS segments**, with the ascent adjustment shown
-separately where available. The agreed **candidate release gates**, to be checked separately per distance and evidence
-source, are at least 30 target workouts, at least 80% prediction coverage, MAPE at most 10%,
-and MAPE no worse than the recent-pace baseline on the same target cases. These are engineering
-gates, not statistical guarantees. Passing them on training workouts alone would not establish
-competitive-race accuracy. The candidate is not approved for release merely by being selected.
+The provisional candidate is **segment-based Riegel at the weighted 10th percentile**. The
+unadjusted prediction and, when available, the experimental ascent-adjusted comparison are
+shown separately. No numeric release threshold is imposed. The candidate is not validated or
+approved for release merely by being selected; workout backtests alone do not establish
+competitive-race accuracy.
+
+The candidate was explored against a small number of user-identified competitions, with only
+previously completed workouts used as evidence. In that limited comparison, the faster
+percentile improved the results overall, but substantially overestimated one race time. The
+current ascent adjustment worsened the overall comparison; this does not establish that
+elevation itself is irrelevant. Choosing a candidate after examining these same races can
+optimistically bias the observed error. More comparisons, including a future competition,
+are needed before making stronger claims.
+
+Competition labels are not read by this tool. Its current backtest groups qualifying workouts
+into the documented distance bands and does not establish whether a workout was a competition.
+Identifying competitions and directly evaluating arbitrary race distances remain future work.
 
 ## Issue #428 acceptance status
 
@@ -155,12 +173,11 @@ competitive-race accuracy. The candidate is not approved for release merely by b
   insufficient cases, distance/extrapolation safeguards, GPS coverage, optional local report,
   and experimental elevation comparison. Tests exercise these rules and the segment path.
 - **Partially met:** GPS and pause handling reuse existing coverage and search semantics and do
-  not detect every interruption. Weather is context only. Backtests compare workout times,
-  not proven all-out races. Per-distance release validation depends on adequate cases and a
-  selected candidate.
+  not detect every interruption. Weather is context only. The built-in backtest compares
+  workout times, not identified races. The selected candidate remains experimental.
 - **Not met by explicit decision:** the original 90-day cutoff and stale-evidence rejection
-  are replaced with all-history recency weighting. The selected segment-based Riegel method
-  remains provisional, not approved for release.
+  are replaced with all-history recency weighting. The original objective release criteria
+  are not defined because numeric release thresholds were explicitly removed.
 - **Privacy:** no report is persisted by default; specifying `--output` deliberately creates
   a local file containing derived personal workout data. This opt-in differs from a strict
   reading of “no new persistent data.”

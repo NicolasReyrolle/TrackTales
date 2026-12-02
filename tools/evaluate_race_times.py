@@ -233,7 +233,7 @@ def print_predictions(
     for distance in RACE_TARGET_DISTANCES_M:
         result = evaluator.evaluate(completed, distance, cutoff, expected_ascent_m)
         _print_prediction_result(distance, result)
-    print("Provisional candidate: segment Riegel (experimental, not approved for release).")
+    print("Provisional candidate: segment Riegel p10 (experimental, not approved for release).")
     for distance, result in evaluate_segment_predictions(
         workouts, cutoff, expected_ascent_m
     ).items():

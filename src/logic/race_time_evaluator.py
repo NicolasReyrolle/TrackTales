@@ -138,12 +138,21 @@ class RaceTimeEvaluator:
     def _weighted_median(values: list[float], weights: list[float]) -> float:
         if not values:
             return 0.0
+        return RaceTimeEvaluator._weighted_quantile(values, weights, 0.5)
+
+    @staticmethod
+    def _weighted_quantile(values: list[float], weights: list[float], quantile: float) -> float:
+        if not values or not 0 < quantile <= 1:
+            raise ValueError("A weighted quantile needs values and a quantile in (0, 1].")
         pairs = sorted(zip(values, weights, strict=True), key=lambda pair: pair[0])
-        midpoint = sum(weights) / 2
+        total_weight = sum(weights)
+        if not isfinite(total_weight) or total_weight <= 0:
+            raise ValueError("A weighted quantile needs positive finite total weight.")
+        threshold = total_weight * quantile
         cumulative = 0.0
         for value, weight in pairs:
             cumulative += weight
-            if cumulative >= midpoint:
+            if cumulative >= threshold:
                 return value
         return pairs[-1][0]
 
@@ -453,17 +462,20 @@ class RaceTimeEvaluator:
         predicted = intercept + slope * target_distance_m
         return predicted if predicted > 0 else 0.0
 
+    @staticmethod
+    def _riegel_projections(efforts: list[RaceEffort], target_distance_m: float) -> list[float]:
+        return [
+            effort.duration_s * (target_distance_m / effort.distance_m) ** 1.06
+            for effort in efforts
+        ]
+
     def _riegel(
         self,
         efforts: list[RaceEffort],
         target_distance_m: float,
         weights: list[float],
     ) -> float:
-        predicted = [
-            effort.duration_s * (target_distance_m / effort.distance_m) ** 1.06
-            for effort in efforts
-        ]
-        return self._weighted_median(predicted, weights)
+        return self._weighted_median(self._riegel_projections(efforts, target_distance_m), weights)
 
     @staticmethod
     def _vdot_effort(effort: RaceEffort) -> float:

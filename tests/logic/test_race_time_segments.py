@@ -8,8 +8,12 @@ from unittest.mock import MagicMock
 import pandas as pd
 import pytest
 
-from logic.race_time_evaluator import BacktestCase, RaceEstimate
-from logic.race_time_segments import backtest_segment_efforts, evaluate_segment_predictions
+from logic.race_time_evaluator import BacktestCase, RaceEffort, RaceEstimate
+from logic.race_time_segments import (
+    _SegmentEvaluator,
+    backtest_segment_efforts,
+    evaluate_segment_predictions,
+)
 from logic.workout_manager.workout_route import RoutePoint, WorkoutRoute
 from tools import evaluate_race_times
 
@@ -30,7 +34,9 @@ def _run(start: datetime, distance: int, speed: float = 4) -> dict[str, object]:
     }
 
 
-def test_segment_backtest_uses_half_actual_distance_and_completed_prior_workouts() -> None:
+def test_segment_backtest_uses_half_actual_distance_and_completed_prior_workouts(
+    tmp_path: Path,
+) -> None:
     target_start = datetime(2025, 6, 1)
     workouts = pd.DataFrame(
         [
@@ -51,6 +57,13 @@ def test_segment_backtest_uses_half_actual_distance_and_completed_prior_workouts
     assert target.status == "sufficient"
     assert target.evidence_count == 3
     assert target.estimates["recent_pace_baseline"].predicted_seconds == pytest.approx(1500)
+    assert target.estimates["riegel_p10"].predicted_seconds == pytest.approx(750 * 2**1.06)
+    output = tmp_path / "report.csv"
+    evaluate_race_times.write_report([], output, [target])
+    rows = pd.read_csv(output)
+    fast = rows[(rows["comparison"] == "all_evidence") & (rows["method"] == "riegel_p10")]
+    assert len(fast) == 1
+    assert fast.iloc[0]["predicted_seconds"] == pytest.approx(750 * 2**1.06)
 
 
 def test_segment_backtest_retains_existing_speed_present_gap_behavior() -> None:
@@ -136,6 +149,66 @@ def test_segment_predictions_use_half_target_and_only_completed_workouts() -> No
     assert predictions[10000].status == "insufficient"
 
 
+def test_segment_predictions_include_fast_riegel_and_preserve_median() -> None:
+    cutoff = datetime(2025, 6, 1)
+    workouts = pd.DataFrame(
+        [
+            _run(cutoff - timedelta(days=3), 4000, 2.5),
+            _run(cutoff - timedelta(days=2), 4000, 4),
+            _run(cutoff - timedelta(days=1), 4000, 5),
+        ]
+    )
+
+    result = evaluate_segment_predictions(workouts, cutoff, 0)[5000]
+
+    assert result.estimates["riegel_p10"].predicted_seconds == pytest.approx(500 * 2**1.06)
+    assert result.estimates["riegel"].predicted_seconds == pytest.approx(630 * 2**1.06)
+
+
+def test_fast_riegel_uses_recency_weights_instead_of_the_fastest_effort() -> None:
+    cutoff = datetime(2025, 6, 1)
+    efforts = [
+        RaceEffort(2500, 500, cutoff - timedelta(days=3650)),
+        RaceEffort(2500, 800, cutoff - timedelta(days=1)),
+        RaceEffort(2500, 1000, cutoff - timedelta(days=2)),
+    ]
+
+    result = _SegmentEvaluator().evaluate(efforts, 5000, cutoff)
+
+    assert result.estimates["riegel_p10"].predicted_seconds == pytest.approx(800 * 2**1.06)
+
+
+def test_fast_riegel_rejects_zero_total_weight() -> None:
+    with pytest.raises(ValueError, match="positive finite total weight"):
+        _SegmentEvaluator._weighted_quantile([1000], [0], 0.1)
+
+
+def test_fast_riegel_has_paired_elevation_estimates() -> None:
+    cutoff = datetime(2025, 6, 1)
+    efforts = []
+    for i in range(24):
+        start = cutoff - timedelta(days=i + 1)
+        ascent = float(i * 5)
+        duration = 800 + ascent * 2
+        efforts.append(
+            RaceEffort(
+                2500, duration, start, elevation_gain_m=ascent, end=start + timedelta(hours=1)
+            )
+        )
+
+    evaluator = _SegmentEvaluator()
+    flat = evaluator.evaluate(efforts, 5000, cutoff, expected_ascent_m=0)
+    hilly = evaluator.evaluate(efforts, 5000, cutoff, expected_ascent_m=30)
+
+    assert flat.elevation is not None
+    assert hilly.elevation is not None
+    assert flat.elevation.status == hilly.elevation.status == "available"
+    assert "riegel_p10" in hilly.elevation.baseline_estimates
+    assert hilly.elevation.adjusted_estimates["riegel_p10"].predicted_seconds == pytest.approx(
+        flat.elevation.adjusted_estimates["riegel_p10"].predicted_seconds + 60
+    )
+
+
 def test_prediction_output_includes_selected_segment_candidate(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
@@ -147,9 +220,10 @@ def test_prediction_output_includes_selected_segment_candidate(
     assert evaluate_race_times.print_predictions(workouts, efforts, 50) == 0
 
     output = capsys.readouterr().out
-    assert "Provisional candidate: segment Riegel" in output
+    assert "Provisional candidate: segment Riegel p10" in output
     assert "5000 m segments: sufficient" in output
     assert "all_evidence riegel:" in output
+    assert "all_evidence riegel_p10:" in output
     assert "elevation unavailable:" in output
 
 

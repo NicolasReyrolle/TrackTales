@@ -72,7 +72,8 @@ Use this tool to:
 
 `evaluate_race_times.py` compares experimental methods locally against running workouts and
 GPS segments in an Apple Health ZIP. See the [race-time evaluation README](../src/logic/README.md)
-for the methods, evidence rules, report, release gates, and important limitations.
+for the methods, evidence rules, report, and important limitations. The experimental
+`riegel_p10` segment candidate is shown alongside the existing methods.
 
 ```powershell
 python -m tools.evaluate_race_times .\export.zip

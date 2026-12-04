@@ -49,6 +49,20 @@ jobs:
         run: gh pr review --approve "$PR_URL"
 
       # Only attempt to merge if the previous step confirmed mergeability.
+      # Use the GitHub App token: merges performed on behalf of GITHUB_TOKEN do not trigger
+      # workflows, so the autoupdate workflow would never run after a Dependabot merge.
+      - name: Create GitHub App token
+        id: app-token
+        if: ${{ steps.mergeability.outputs.mergeable == 'true' }}
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ vars.DEPENDABOT_UPDATER_APP_CLIENT_ID }}
+          private-key: ${{ secrets.DEPENDABOT_UPDATER_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+
       - name: Enable auto-merge for Dependabot PRs
         if: ${{ steps.mergeability.outputs.mergeable == 'true' }}
+        env:
+          GITHUB_TOKEN: ${{ steps.app-token.outputs.token }}
         run: gh pr merge --auto --rebase "$PR_URL"

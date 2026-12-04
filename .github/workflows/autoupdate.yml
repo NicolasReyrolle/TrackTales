@@ -34,7 +34,7 @@ jobs:
           permission-pull-requests: write
 
       - name: Update Dependabot branches
-        uses: actions/github-script@v8
+        uses: actions/github-script@v9
         with:
           github-token: ${{ steps.app-token.outputs.token }}
           script: |
@@ -57,7 +57,7 @@ jobs:
 
       - name: Check for an active release
         id: active
-        uses: actions/github-script@v8
+        uses: actions/github-script@v9
         with:
           script: |
             const { owner, repo } = context.repo;
@@ -76,14 +76,14 @@ jobs:
       - name: Detect unreleased runtime dependency updates
         id: detect
         if: steps.active.outputs.active == 'false'
-        uses: actions/github-script@v8
+        uses: actions/github-script@v9
         with:
           script: |
             await require('./.github/scripts/detect-dependency-release.cjs')({ github, context, core });
 
       - name: Dispatch release
         if: steps.detect.outputs.should_release == 'true'
-        uses: actions/github-script@v8
+        uses: actions/github-script@v9
         with:
           script: |
             await github.rest.actions.createWorkflowDispatch({

@@ -60,6 +60,7 @@ jobs:
           private-key: ${{ secrets.DEPENDABOT_UPDATER_APP_PRIVATE_KEY }}
           permission-contents: write
           permission-pull-requests: write
+          permission-workflows: write
 
       - name: Enable auto-merge for Dependabot PRs
         if: ${{ steps.mergeability.outputs.mergeable == 'true' }}

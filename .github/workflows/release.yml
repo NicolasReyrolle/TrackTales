@@ -44,7 +44,7 @@ jobs:
       - name: Detect unreleased runtime dependency updates
         id: detect
         if: inputs.automatic
-        uses: actions/github-script@v8
+        uses: actions/github-script@v9
         with:
           script: |
             await require('./.github/scripts/detect-dependency-release.cjs')({ github, context, core });

@@ -517,6 +517,48 @@ def test_workout_conversion_uses_utc_start_and_end() -> None:
     assert effort.maximum_hr_bpm == 175
 
 
+def test_workout_conversion_rejects_missing_or_invalid_running_data() -> None:
+    evaluation_date = datetime(2025, 1, 1)
+    assert race_efforts_from_workouts(pd.DataFrame({"activityType": ["Running"]})) == []
+
+    workouts = pd.DataFrame(
+        {
+            "activityType": ["Cycling", "Running", "Running"],
+            "startDate": [evaluation_date, evaluation_date, "invalid date"],
+            "distance": [10000.0, 0.0, 10000.0],
+            "duration": [3600.0, 3600.0, 3600.0],
+        }
+    )
+
+    assert race_efforts_from_workouts(workouts) == []
+
+
+def test_workout_conversion_uses_route_parts_and_ignores_invalid_ascent() -> None:
+    start = datetime(2025, 1, 1)
+    route_part = WorkoutRoute(
+        [
+            RoutePoint(start + timedelta(seconds=2 * index), 0, index * 0.001, altitude=altitude)
+            for index, altitude in enumerate((0, 0, 0, 20, 20, 20))
+        ]
+    )
+    workouts = pd.DataFrame(
+        {
+            "activityType": ["Running"],
+            "startDate": [start],
+            "distance": [1000.0],
+            "duration": [10.0],
+            "ElevationAscended": [-1.0],
+            "route_parts": [[route_part]],
+            "route": [None],
+        }
+    )
+
+    effort = race_efforts_from_workouts(workouts)[0]
+
+    assert effort.gps_coverage == pytest.approx(1.0)
+    assert effort.elevation_gain_m == pytest.approx(20)
+
+
 def test_environment_metadata_is_reported_but_never_used_for_correction() -> None:
     """Weather and elevation context are limitations, not automatic corrections."""
     evaluation_date = datetime(2025, 6, 1, tzinfo=UTC)
@@ -656,6 +698,151 @@ def test_elevation_extrapolation_is_reported() -> None:
 def test_invalid_expected_ascent_is_rejected(ascent: float) -> None:
     with pytest.raises(ValueError, match="ascent"):
         RaceTimeEvaluator().evaluate([], 5000, datetime(2025, 6, 1, tzinfo=UTC), ascent)
+
+
+def test_invalid_target_distance_returns_insufficient_status() -> None:
+    report = RaceTimeEvaluator().evaluate([], 0, datetime(2025, 6, 1, tzinfo=UTC))
+
+    assert report.status == "insufficient"
+    assert report.evidence_count == 0
+    assert not report.estimates
+
+
+def test_evaluator_enforces_extrapolation_cap(monkeypatch: pytest.MonkeyPatch) -> None:
+    evaluation_date = datetime(2025, 6, 1, tzinfo=UTC)
+    efforts = [
+        _effort(
+            distance_m=distance,
+            duration_s=distance / 4,
+            start=evaluation_date - timedelta(days=days),
+        )
+        for days, distance in ((3, 1000), (2, 3000), (1, 5000))
+    ]
+    monkeypatch.setattr("logic.race_time_evaluator.RACE_MIN_TARGET_DISTANCE_FRACTION", 0.25)
+
+    report = RaceTimeEvaluator().evaluate(efforts, 11000, evaluation_date)
+
+    assert report.status == "insufficient"
+    assert "extrapolation limit exceeded" in report.limitations[-1]
+
+
+def test_weighted_helpers_handle_empty_values_and_invalid_quantile() -> None:
+    evaluator = RaceTimeEvaluator()
+
+    assert evaluator._weighted_median([], []) == 0
+    with pytest.raises(ValueError, match="quantile"):
+        evaluator._weighted_quantile([1], [1], 0)
+    assert evaluator._median([1, 3]) == 2
+    assert evaluator._median([1, 2, 3]) == 2
+
+
+def test_single_effort_comparison_rejects_multiple_efforts() -> None:
+    start = datetime(2025, 6, 1, tzinfo=UTC)
+    effort = _effort(distance_m=5000, duration_s=1500, start=start)
+
+    assert not RaceTimeEvaluator()._is_single_comparable_effort([effort, effort], 5000, 0.1)
+
+
+def test_elevation_fit_reports_constant_ascent_per_distance() -> None:
+    evaluation_date = datetime(2025, 6, 1, tzinfo=UTC)
+    efforts = [
+        _effort(
+            distance_m=distance,
+            duration_s=distance / 4 + 100,
+            start=evaluation_date - timedelta(days=days),
+            elevation_gain_m=distance / 1000 * 20,
+        )
+        for days, distance in ((3, 5000), (2, 6000), (1, 7000))
+    ]
+
+    coefficient, reason = RaceTimeEvaluator()._fit_elevation_coefficient(efforts, evaluation_date)
+
+    assert coefficient is None
+    assert "variation in both distance and ascent" in reason
+
+
+def test_elevation_fit_rejects_distance_and_ascent_collinearity() -> None:
+    evaluation_date = datetime(2025, 6, 1, tzinfo=UTC)
+    efforts = []
+    for days, distance in ((4, 5000), (3, 6000), (2, 7000), (1, 8000)):
+        distance_km = distance / 1000
+        gradient = 20 + 10 * distance_km
+        efforts.append(
+            _effort(
+                distance_m=distance,
+                duration_s=distance / 4 + gradient * distance_km,
+                start=evaluation_date - timedelta(days=days),
+                elevation_gain_m=gradient * distance_km,
+            )
+        )
+
+    coefficient, reason = RaceTimeEvaluator()._fit_elevation_coefficient(efforts, evaluation_date)
+
+    assert coefficient is None
+    assert "vary independently enough" in reason
+
+
+def test_elevation_adjustment_reports_when_no_candidate_estimates_fit(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    evaluation_date = datetime(2025, 6, 1, tzinfo=UTC)
+    evaluator = RaceTimeEvaluator()
+    monkeypatch.setattr(evaluator, "_candidate_estimates", lambda *args, **kwargs: {})
+
+    elevation = evaluator._build_elevation_evaluation(
+        _calibration_efforts(evaluation_date),
+        5000,
+        evaluation_date,
+        50,
+        2,
+        None,
+    )
+
+    assert elevation.status == "unavailable"
+    assert elevation.reason == "No comparable candidate estimates."
+
+
+def test_elevation_adjustment_rejects_insufficient_known_ascent_distance() -> None:
+    evaluation_date = datetime(2025, 6, 1, tzinfo=UTC)
+    short_known = [
+        _effort(
+            distance_m=1000,
+            duration_s=300,
+            start=evaluation_date - timedelta(days=days),
+            elevation_gain_m=float(days * 5),
+        )
+        for days in range(1, 25)
+    ]
+    longer_unadjusted = [
+        _effort(
+            distance_m=distance,
+            duration_s=distance / 4,
+            start=evaluation_date - timedelta(days=days),
+        )
+        for days, distance in ((3, 6000), (2, 8000), (1, 12000))
+    ]
+
+    report = RaceTimeEvaluator().evaluate(
+        [*short_known, *longer_unadjusted], 10000, evaluation_date
+    )
+
+    assert report.elevation is not None
+    assert report.elevation.status == "unavailable"
+    assert report.elevation.reason == "insufficient distance evidence"
+
+
+def test_vdot_candidate_is_unavailable_for_nonpositive_effort_vdot() -> None:
+    evaluation_date = datetime(2025, 6, 1, tzinfo=UTC)
+    slow_efforts = [
+        _effort(
+            distance_m=5000,
+            duration_s=1_000_000,
+            start=evaluation_date - timedelta(days=days),
+        )
+        for days in (3, 2, 1)
+    ]
+
+    assert RaceTimeEvaluator()._vdot(slow_efforts, 5000, [1, 1, 1]) == 0
 
 
 def test_negative_fitted_elevation_effect_is_unavailable() -> None:

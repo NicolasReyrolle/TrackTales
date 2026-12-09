@@ -1,6 +1,7 @@
 """Heart-rate sample selection and GPS route enrichment."""
 
 from datetime import UTC, datetime, timedelta, timezone
+from typing import cast
 
 import pandas as pd
 import pytest
@@ -9,6 +10,7 @@ from logic.workout_manager.route_heart_rate import (
     HeartRateSampleIndex,
     annotate_route_with_heart_rate,
     extract_workout_heart_rate_samples,
+    normalize_heart_rate_datetime,
 )
 from logic.workout_manager.workout_route import RoutePoint, WorkoutRoute
 
@@ -57,6 +59,23 @@ def test_sample_extraction_rejects_missing_columns_or_invalid_bounds() -> None:
     assert extract_workout_heart_rate_samples(samples, start + timedelta(seconds=1), start) == []
     assert HeartRateSampleIndex(samples.drop(columns="value")).for_workout(start, start) == []
     assert HeartRateSampleIndex(samples).for_workout(start + timedelta(seconds=1), start) == []
+
+
+@pytest.mark.parametrize("value", [None, object(), "not a timestamp", pd.NaT])
+def test_heart_rate_datetime_normalization_rejects_invalid_values(value: object) -> None:
+    assert normalize_heart_rate_datetime(value) is None
+
+
+def test_empty_index_and_route_enrichment_are_no_ops() -> None:
+    start = datetime(2025, 6, 1)
+    route = WorkoutRoute([])
+    invalid_time_point = RoutePoint(cast(datetime, pd.NaT), 0, 0)
+
+    assert HeartRateSampleIndex(pd.DataFrame()).for_workout(start, start) == []
+    assert annotate_route_with_heart_rate(route, []) is route
+    assert annotate_route_with_heart_rate(route, [(start, 120.0)]) is route
+    enriched = annotate_route_with_heart_rate(WorkoutRoute([invalid_time_point]), [(start, 120.0)])
+    assert enriched.points[0] is invalid_time_point
 
 
 def test_route_enrichment_uses_nearest_sample_and_preserves_altitude_availability() -> None:

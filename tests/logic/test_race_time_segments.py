@@ -16,10 +16,14 @@ from logic.race_time_evaluator import (
     RaceEvaluation,
 )
 from logic.race_time_segments import (
+    _clip_traces,
     _critical_speed_elevation,
     _critical_speed_estimate,
+    _critical_speed_parameters,
     _merge_critical_speed,
+    _segment_effort,
     _SegmentEvaluator,
+    _SegmentSource,
     backtest_segment_efforts,
     evaluate_segment_predictions,
 )
@@ -271,6 +275,94 @@ def test_critical_speed_rejects_missing_distances_and_excessive_extrapolation() 
     assert "half the target distance" in distant_reason
 
 
+def test_critical_speed_enforces_extrapolation_cap(monkeypatch: pytest.MonkeyPatch) -> None:
+    cutoff = datetime(2025, 6, 1)
+    efforts = [
+        RaceEffort(
+            distance,
+            (distance - 500) / 4,
+            cutoff - timedelta(days=days),
+            end=cutoff - timedelta(days=days) + timedelta(hours=1),
+        )
+        for days, distance in ((3, 1000), (2, 3000), (1, 5000))
+    ]
+    monkeypatch.setattr("logic.race_time_segments.RACE_MIN_TARGET_DISTANCE_FRACTION", 0.25)
+
+    estimate, reason = _critical_speed_estimate(efforts, 11000, cutoff)
+
+    assert estimate is None
+    assert reason == "Critical Speed extrapolation limit exceeded."
+
+
+def test_critical_speed_rejects_nonvarying_segment_durations() -> None:
+    cutoff = datetime(2025, 6, 1)
+    efforts = [
+        RaceEffort(
+            distance,
+            600,
+            cutoff - timedelta(days=days),
+            end=cutoff - timedelta(days=days) + timedelta(hours=1),
+        )
+        for days, distance in ((3, 1000), (2, 3000), (1, 5000))
+    ]
+
+    critical_speed, d_prime, reason = _critical_speed_parameters(efforts, cutoff)
+
+    assert critical_speed is None
+    assert d_prime is None
+    assert reason == "Critical Speed segment durations do not vary enough to fit."
+
+
+def test_critical_speed_rejects_target_at_or_below_d_prime() -> None:
+    cutoff = datetime(2025, 6, 1)
+    efforts = [
+        RaceEffort(
+            distance,
+            (distance - 6000) / 4,
+            cutoff - timedelta(days=days),
+            end=cutoff - timedelta(days=days) + timedelta(hours=1),
+        )
+        for days, distance in ((3, 10000), (2, 12000), (1, 14000))
+    ]
+
+    estimate, reason = _critical_speed_estimate(efforts, 5000, cutoff)
+
+    assert estimate is None
+    assert reason == "Critical Speed D-prime is not below the target distance."
+
+
+def test_critical_speed_rejects_invalid_fitted_parameters() -> None:
+    cutoff = datetime(2025, 6, 1)
+    efforts = [
+        RaceEffort(
+            distance,
+            distance + 6000,
+            cutoff - timedelta(days=days),
+            end=cutoff - timedelta(days=days) + timedelta(hours=1),
+        )
+        for days, distance in ((3, 1000), (2, 3000), (1, 5000))
+    ]
+
+    estimate, reason = _critical_speed_estimate(efforts, 5000, cutoff)
+
+    assert estimate is None
+    assert reason == "Critical Speed fit produced invalid CS or D-prime values."
+
+
+def test_critical_speed_rejects_recency_weights_that_underflow() -> None:
+    evaluation_date = datetime(9999, 1, 1)
+    efforts = [
+        RaceEffort(distance, 1000, datetime(1, 1, days), end=datetime(1, 1, days + 1))
+        for days, distance in ((1, 1000), (2, 3000), (3, 5000))
+    ]
+
+    critical_speed, d_prime, reason = _critical_speed_parameters(efforts, evaluation_date)
+
+    assert critical_speed is None
+    assert d_prime is None
+    assert reason == "Critical Speed fit has no positive finite recency weight."
+
+
 def test_critical_speed_elevation_uses_paired_known_ascent_segments() -> None:
     cutoff = datetime(2025, 6, 1)
     efforts = []
@@ -296,6 +388,104 @@ def test_critical_speed_elevation_uses_paired_known_ascent_segments() -> None:
     assert not elevation.adjusted_estimates
 
 
+def test_critical_speed_elevation_preserves_unavailable_or_inapplicable_evaluation() -> None:
+    cutoff = datetime(2025, 6, 1)
+    unavailable = ElevationEvaluation("unavailable", "insufficient calibration", 100, 0)
+    missing_coefficient = ElevationEvaluation("available", "", 100, 0)
+    insufficient_efforts = [
+        RaceEffort(1000, 100, cutoff - timedelta(days=days), elevation_gain_m=10) for days in (2, 1)
+    ]
+
+    assert _critical_speed_elevation([], 5000, cutoff, unavailable) is unavailable
+    assert _critical_speed_elevation([], 5000, cutoff, missing_coefficient) is missing_coefficient
+    assert _critical_speed_elevation(
+        insufficient_efforts,
+        5000,
+        cutoff,
+        ElevationEvaluation("available", "", 100, 2, 2),
+    ) == ElevationEvaluation("available", "", 100, 2, 2)
+
+
+def test_critical_speed_elevation_skips_missing_ascent_and_nonpositive_flat_efforts() -> None:
+    cutoff = datetime(2025, 6, 1)
+    efforts = [
+        RaceEffort(
+            distance,
+            (distance - 500) / 4 + 0.1 * ascent,
+            cutoff - timedelta(days=days),
+            end=cutoff - timedelta(days=days) + timedelta(hours=1),
+            elevation_gain_m=ascent,
+        )
+        for days, distance, ascent in (
+            (3, 1000, 50),
+            (3, 3000, 50),
+            (3, 5000, 50),
+            (2, 1000, 100),
+            (2, 3000, 100),
+            (2, 5000, 100),
+            (1, 1000, 150),
+            (1, 3000, 150),
+            (1, 5000, 150),
+        )
+    ]
+    elevation = ElevationEvaluation("available", "", 100, len(efforts), 100)
+
+    assert _critical_speed_elevation(efforts, 5000, cutoff, elevation) is elevation
+    no_ascent_target = ElevationEvaluation("available", "", None, len(efforts), 2)
+    assert _critical_speed_elevation(efforts, 5000, cutoff, no_ascent_target) is no_ascent_target
+
+
+def test_critical_speed_elevation_preserves_result_when_adjusted_fit_fails() -> None:
+    cutoff = datetime(2025, 6, 1)
+    efforts = []
+    for days in (3, 2, 1):
+        start = cutoff - timedelta(days=days)
+        for distance, ascent in ((1000, 12.5), (3000, 262.5), (5000, 512.5)):
+            efforts.append(
+                RaceEffort(
+                    distance,
+                    100 + 2 * ascent,
+                    start,
+                    end=start + timedelta(hours=1),
+                    elevation_gain_m=ascent,
+                )
+            )
+    elevation = ElevationEvaluation("available", "", 100, len(efforts), 2)
+
+    assert _critical_speed_elevation(efforts, 5000, cutoff, elevation) is elevation
+
+
+def test_segment_effort_rejects_missing_window_and_nonpositive_duration(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    start = datetime(2025, 6, 1)
+    trace = WorkoutRoute(
+        [
+            RoutePoint(start, 0, 0),
+            RoutePoint(start + timedelta(seconds=10), 0, 0.001),
+        ]
+    )
+    source = _SegmentSource(
+        RaceEffort(1000, 10, start, end=start + timedelta(seconds=10)),
+        [trace],
+        1,
+    )
+    find_window = "logic.race_time_segments.find_fastest_segment_indices"
+    monkeypatch.setattr(find_window, lambda *_: None)
+    assert _segment_effort(source, 500) is None
+    monkeypatch.setattr(find_window, lambda *_: (trace, 0, 0))
+    assert _segment_effort(source, 500) is None
+
+
+def test_clip_traces_returns_empty_without_completed_workout_end() -> None:
+    start = datetime(2025, 6, 1)
+    trace = WorkoutRoute(
+        [RoutePoint(start, 0, 0), RoutePoint(start + timedelta(seconds=10), 0, 0.001)]
+    )
+
+    assert _clip_traces([trace], RaceEffort(1000, 10, start)) == []
+
+
 def test_critical_speed_can_supply_estimate_when_half_distance_segments_are_insufficient() -> None:
     cutoff = datetime(2025, 6, 1)
     efforts = [
@@ -315,6 +505,39 @@ def test_critical_speed_can_supply_estimate_when_half_distance_segments_are_insu
     assert merged.evidence_count == 3
     assert merged.estimates["critical_speed"].predicted_seconds == pytest.approx(1125)
     assert not merged.limitations
+
+
+def test_segment_predictions_without_workout_columns_are_insufficient() -> None:
+    results = evaluate_segment_predictions(pd.DataFrame(), datetime(2025, 6, 1), 0)
+
+    assert results
+    assert all(result.status == "insufficient" for result in results.values())
+    assert all(result.evidence_count == 0 for result in results.values())
+
+
+def test_segment_predictions_reject_insufficient_route_coverage() -> None:
+    cutoff = datetime(2025, 6, 1)
+    run = _run(cutoff - timedelta(days=1), 4000)
+    run["route"] = WorkoutRoute(
+        [
+            RoutePoint(cutoff - timedelta(days=1), 0, 0),
+            RoutePoint(cutoff - timedelta(days=1) + timedelta(seconds=10), 0, 0),
+        ]
+    )
+
+    results = evaluate_segment_predictions(pd.DataFrame([run]), cutoff, 0)
+
+    assert all(result.evidence_count == 0 for result in results.values())
+
+
+def test_segment_predictions_reject_workouts_ending_before_they_start() -> None:
+    cutoff = datetime(2025, 6, 1)
+    run = _run(cutoff - timedelta(days=1), 4000)
+    run["endDate"] = cutoff - timedelta(days=1, seconds=1)
+
+    results = evaluate_segment_predictions(pd.DataFrame([run]), cutoff, 0)
+
+    assert all(result.evidence_count == 0 for result in results.values())
 
 
 def test_critical_speed_backtest_excludes_target_workout_segments() -> None:

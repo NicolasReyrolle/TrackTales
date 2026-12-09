@@ -72,8 +72,16 @@ Use this tool to:
 
 `evaluate_race_times.py` compares experimental methods locally against running workouts and
 GPS segments in an Apple Health ZIP. See the [race-time evaluation README](../src/logic/README.md)
-for the methods, evidence rules, report, and important limitations. The experimental
-`riegel_p10` segment candidate is shown alongside the existing methods.
+for the methods, evidence rules, report, and important limitations. Experimental segment
+Riegel p10, Critical Speed, workout-HR-conditioned and segment-HR-conditioned candidates are
+shown alongside the other methods when their evidence is sufficient. The segment-HR candidate
+uses heart-rate samples attached to the selected GPS segment; it is unavailable when
+segment-level samples are missing and does not fall back to whole-workout average heart rate.
+
+Backtest mode prints summary metrics grouped by target-distance band, evidence source and
+comparison type. Its optional CSV is long-form, not a distance-by-method cross-table.
+Prediction mode prints the available estimates for each target distance. An interactive
+cross-table presentation is deferred to a separate issue.
 
 ```powershell
 python -m tools.evaluate_race_times .\export.zip

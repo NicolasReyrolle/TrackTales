@@ -51,6 +51,25 @@ RACE_RECENCY_HALF_LIFE_DAYS = 180
 # this value would also require renaming the candidate and updating its documentation.
 RACE_FAST_SEGMENT_QUANTILE = 0.10
 
+# Fixed GPS segment distances used to fit the experimental Critical Speed model. More distances
+# add route searches and can include longer, slower training efforts; fewer distances reduce
+# coverage and the variety of durations available for fitting.
+RACE_CRITICAL_SPEED_SEGMENT_DISTANCES_M = (1000, 3000, 5000, 10000, 21100)
+
+# Observed workout maximum heart rate is not a physiological maximum; the model uses the highest
+# valid workout statistic in this lookback window. Increasing the window admits older values.
+RACE_HEART_RATE_MAX_WINDOW_DAYS = 180
+RACE_HEART_RATE_MAX_VALID_BPM = 250.0
+
+# Provisional configurable race-effort bands, represented as fractions of observed workout HRmax.
+# These are heuristics, not universal or scientifically validated race targets.
+RACE_HEART_RATE_TARGET_BANDS = {
+    5000: (0.95, 1.00),
+    10000: (0.90, 0.95),
+    21097: (0.85, 0.90),
+    42195: (0.80, 0.85),
+}
+
 # Minimum number of qualifying recent efforts required for a race estimate.
 # Increasing this makes estimates more conservative; decreasing it increases speculative coverage.
 RACE_MIN_EVIDENCE_EFFORTS = 3

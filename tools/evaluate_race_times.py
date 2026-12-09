@@ -78,6 +78,7 @@ def _estimate_rows(
             "comparison": comparison,
             "method": estimate.method,
             "predicted_seconds": estimate.predicted_seconds,
+            "model_extrapolated": estimate.extrapolated,
             "error_seconds": error,
             "absolute_error_seconds": abs(error),
         }
@@ -100,6 +101,14 @@ def _case_rows(case: BacktestCase) -> Iterator[dict[str, object]]:
         yield {**base, "status": case.status, "comparison": "all_evidence"}
         return
     yield from _estimate_rows(base, "all_evidence", case.estimates, case.actual_seconds)
+    for method, reason in case.unavailable_estimates.items():
+        yield {
+            **base,
+            "status": "unavailable",
+            "comparison": "all_evidence",
+            "method": method,
+            "reason": reason,
+        }
     if elevation is None:
         return
     if elevation.status != "available":
@@ -134,6 +143,7 @@ def write_report(
         "method",
         "actual_seconds",
         "predicted_seconds",
+        "model_extrapolated",
         "error_seconds",
         "absolute_error_seconds",
         "elevation_evidence_count",
@@ -186,11 +196,14 @@ def print_backtest_summary(cases: list[BacktestCase], source: str) -> None:
 
 def _print_estimates(label: str, estimates: dict[str, RaceEstimate]) -> None:
     for name, estimate in estimates.items():
-        print(f"  {label} {name}: {estimate.predicted_seconds:.1f} s")
+        extrapolation = " (extrapolated)" if estimate.extrapolated else ""
+        print(f"  {label} {name}{extrapolation}: {estimate.predicted_seconds:.1f} s")
 
 
 def _print_prediction_result(distance: int, result: RaceEvaluation, source: str = "") -> None:
     print(f"{distance} m{source}: {result.status}")
+    for method, reason in result.unavailable_estimates.items():
+        print(f"  {method} unavailable: {reason}")
     if result.status != "sufficient":
         for limitation in result.limitations:
             print(f"  {limitation}")
@@ -211,7 +224,10 @@ def _print_prediction_result(distance: int, result: RaceEvaluation, source: str 
 
 
 def print_predictions(
-    workouts: pd.DataFrame, efforts: list[RaceEffort], expected_ascent_m: float
+    workouts: pd.DataFrame,
+    efforts: list[RaceEffort],
+    expected_ascent_m: float,
+    heart_rate_samples: pd.DataFrame | None = None,
 ) -> int:
     """Print four estimates as of the most recently completed workout."""
     if "endDateUtc" not in workouts.columns or workouts["endDateUtc"].dropna().empty:
@@ -233,9 +249,9 @@ def print_predictions(
     for distance in RACE_TARGET_DISTANCES_M:
         result = evaluator.evaluate(completed, distance, cutoff, expected_ascent_m)
         _print_prediction_result(distance, result)
-    print("Provisional candidate: segment Riegel p10 (experimental, not approved for release).")
+    print("Experimental GPS-segment candidates include Riegel p10, Critical Speed and HR pace.")
     for distance, result in evaluate_segment_predictions(
-        workouts, cutoff, expected_ascent_m
+        workouts, cutoff, expected_ascent_m, heart_rate_samples
     ).items():
         _print_prediction_result(distance, result, " segments")
     return 0
@@ -249,13 +265,18 @@ def main() -> int:
     with ExportParser() as parser:
         parsed = parser.parse(str(args.export_zip))
     efforts = race_efforts_from_workouts(parsed.workouts)
+    heart_rate_samples = parsed.records_by_type.get("HeartRate", pd.DataFrame())
     if args.predict:
-        return print_predictions(parsed.workouts, efforts, args.expected_ascent_m)
+        return print_predictions(
+            parsed.workouts, efforts, args.expected_ascent_m, heart_rate_samples
+        )
     cases = RaceTimeEvaluator().backtest(efforts)
     print(f"Export efforts: {len(efforts)}")
     print_backtest_summary(cases, "workouts")
     print("Evaluating GPS segments; this can take a while for large exports.", flush=True)
-    segment_cases = backtest_segment_efforts(parsed.workouts, cases)
+    segment_cases = backtest_segment_efforts(
+        parsed.workouts, cases, heart_rate_samples=heart_rate_samples
+    )
     print_backtest_summary(segment_cases, "segments")
     if args.output is not None:
         write_report(cases, args.output, segment_cases)

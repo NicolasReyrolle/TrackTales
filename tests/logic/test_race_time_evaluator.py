@@ -1,5 +1,6 @@
 """Race-time estimator evidence and backtest tests."""
 
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
@@ -23,6 +24,8 @@ def _effort(
     temperature_c: float | None = None,
     humidity_pct: float | None = None,
     end: datetime | None = None,
+    average_hr_bpm: float | None = None,
+    maximum_hr_bpm: float | None = None,
 ) -> RaceEffort:
     return RaceEffort(
         distance_m=distance_m,
@@ -33,7 +36,26 @@ def _effort(
         temperature_c=temperature_c,
         humidity_pct=humidity_pct,
         end=end if end is not None else start + timedelta(seconds=duration_s),
+        average_hr_bpm=average_hr_bpm,
+        maximum_hr_bpm=maximum_hr_bpm,
     )
+
+
+def _heart_rate_efforts(evaluation_date: datetime) -> list[RaceEffort]:
+    return [
+        _effort(
+            distance_m=distance,
+            duration_s=distance / speed,
+            start=evaluation_date - timedelta(days=days),
+            average_hr_bpm=heart_rate,
+            maximum_hr_bpm=maximum_hr,
+        )
+        for distance, speed, heart_rate, maximum_hr, days in (
+            (5000, 2.5, 120, 175, 3),
+            (8000, 3.0, 140, 180, 2),
+            (12000, 3.5, 160, 178, 1),
+        )
+    ]
 
 
 @pytest.mark.parametrize("target_m", [5000, 10000, 21097, 42195])
@@ -73,6 +95,101 @@ def test_target_distances_return_estimates_with_conservative_evidence(
         "vdot",
     }
     assert all(estimate.predicted_seconds > 0 for estimate in report.estimates.values())
+
+
+def test_heart_rate_candidate_uses_recent_observed_max_and_band_midpoint() -> None:
+    evaluation_date = datetime(2025, 6, 1, tzinfo=UTC)
+    report = RaceTimeEvaluator().evaluate(
+        _heart_rate_efforts(evaluation_date), 5000, evaluation_date
+    )
+
+    estimate = report.estimates["heart_rate"]
+    expected_speed = -0.5 + 0.025 * (180 * 0.975)
+    assert estimate.predicted_seconds == pytest.approx(5000 / expected_speed)
+    assert estimate.extrapolated
+
+
+def test_heart_rate_candidate_uses_race_band_for_actual_distance() -> None:
+    evaluation_date = datetime(2025, 6, 1, tzinfo=UTC)
+    report = RaceTimeEvaluator().evaluate(
+        _heart_rate_efforts(evaluation_date), 4800, evaluation_date
+    )
+
+    expected_speed = -0.5 + 0.025 * (180 * 0.975)
+    assert report.estimates["heart_rate"].predicted_seconds == pytest.approx(4800 / expected_speed)
+
+
+def test_heart_rate_candidate_is_unavailable_without_recent_workout_maximum() -> None:
+    evaluation_date = datetime(2025, 6, 1, tzinfo=UTC)
+    efforts = _heart_rate_efforts(evaluation_date)
+    efforts = [replace(effort, maximum_hr_bpm=None) for effort in efforts]
+
+    report = RaceTimeEvaluator().evaluate(efforts, 5000, evaluation_date)
+
+    assert "heart_rate" not in report.estimates
+    assert "heart_rate" in report.unavailable_estimates
+    assert "preceding 180 days" in report.unavailable_estimates["heart_rate"]
+
+
+def test_heart_rate_maximum_uses_completed_stats_without_gps_coverage() -> None:
+    evaluation_date = datetime(2025, 6, 1, tzinfo=UTC)
+    efforts = _heart_rate_efforts(evaluation_date)
+    no_route = _effort(
+        distance_m=5000,
+        duration_s=1500,
+        start=evaluation_date - timedelta(hours=12),
+        gps_coverage=0,
+        maximum_hr_bpm=190,
+    )
+
+    estimate = (
+        RaceTimeEvaluator()
+        .evaluate([*efforts, no_route], 5000, evaluation_date)
+        .estimates["heart_rate"]
+    )
+    expected_speed = -0.5 + 0.025 * (190 * 0.975)
+
+    assert estimate.predicted_seconds == pytest.approx(5000 / expected_speed)
+
+
+def test_heart_rate_maximum_uses_only_completed_workouts_in_lookback() -> None:
+    evaluation_date = datetime(2025, 6, 1, tzinfo=UTC)
+    recent = [
+        replace(effort, maximum_hr_bpm=None) for effort in _heart_rate_efforts(evaluation_date)
+    ]
+    stale = _effort(
+        distance_m=5000,
+        duration_s=1500,
+        start=evaluation_date - timedelta(days=182),
+        average_hr_bpm=150,
+        maximum_hr_bpm=220,
+    )
+
+    report = RaceTimeEvaluator().evaluate([*recent, stale], 5000, evaluation_date)
+
+    assert "heart_rate" not in report.estimates
+    assert "heart_rate" in report.unavailable_estimates
+
+
+def test_heart_rate_backtest_excludes_target_maximum_from_calibration() -> None:
+    target_start = datetime(2025, 6, 1, tzinfo=UTC)
+    prior = _heart_rate_efforts(target_start)
+    target = _effort(
+        distance_m=4800,
+        duration_s=1200,
+        start=target_start,
+        average_hr_bpm=190,
+        maximum_hr_bpm=250,
+    )
+
+    case = next(
+        case
+        for case in RaceTimeEvaluator().backtest([*prior, target])
+        if case.target_date == target_start and case.target_distance_m == 5000
+    )
+    expected = RaceTimeEvaluator().evaluate(prior, 4800, target_start)
+
+    assert case.estimates["heart_rate"] == expected.estimates["heart_rate"]
 
 
 def test_missing_stale_and_insufficient_evidence_are_rejected() -> None:
@@ -309,6 +426,8 @@ def test_workout_conversion_uses_utc_start_and_end() -> None:
             "endDateUtc": [pd.Timestamp("2025-01-01 12:00")],
             "distance": [10000.0],
             "duration": [3600.0],
+            "averageHeartRate": [140.0],
+            "maximumHeartRate": [175.0],
         }
     )
 
@@ -316,6 +435,8 @@ def test_workout_conversion_uses_utc_start_and_end() -> None:
 
     assert effort.start == datetime(2025, 1, 1, 11)
     assert effort.end == datetime(2025, 1, 1, 12)
+    assert effort.average_hr_bpm == 140
+    assert effort.maximum_hr_bpm == 175
 
 
 def test_environment_metadata_is_reported_but_never_used_for_correction() -> None:
@@ -595,7 +716,10 @@ def test_prediction_cli_uses_expected_ascent_for_all_distances(
     evaluation_date = datetime(2025, 6, 1)
     zip_path = tmp_path / "export.zip"
     zip_path.touch()
-    parsed = SimpleNamespace(workouts=pd.DataFrame({"endDateUtc": [evaluation_date]}))
+    parsed = SimpleNamespace(
+        workouts=pd.DataFrame({"endDateUtc": [evaluation_date]}),
+        records_by_type={},
+    )
     parser = MagicMock()
     parser.__enter__.return_value = parser
     parser.parse.return_value = parsed

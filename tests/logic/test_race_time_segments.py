@@ -18,13 +18,20 @@ from logic.workout_manager.workout_route import RoutePoint, WorkoutRoute
 from tools import evaluate_race_times
 
 
-def _run(start: datetime, distance: int, speed: float = 4) -> dict[str, object]:
+def _run(
+    start: datetime,
+    distance: int,
+    speed: float = 4,
+    *,
+    average_hr: float | None = None,
+    maximum_hr: float | None = None,
+) -> dict[str, object]:
     duration = distance / speed
     points = [
         RoutePoint(start + timedelta(seconds=i), 0, 0, speed=speed, altitude_available=False)
         for i in range(0, int(duration) + 1, 10)
     ]
-    return {
+    workout: dict[str, object] = {
         "activityType": "Running",
         "startDate": start,
         "endDate": start + timedelta(seconds=duration),
@@ -32,6 +39,11 @@ def _run(start: datetime, distance: int, speed: float = 4) -> dict[str, object]:
         "duration": duration,
         "route": WorkoutRoute(points),
     }
+    if average_hr is not None:
+        workout["averageHeartRate"] = average_hr
+    if maximum_hr is not None:
+        workout["maximumHeartRate"] = maximum_hr
+    return workout
 
 
 def test_segment_backtest_uses_half_actual_distance_and_completed_prior_workouts(
@@ -165,6 +177,124 @@ def test_segment_predictions_include_fast_riegel_and_preserve_median() -> None:
     assert result.estimates["riegel"].predicted_seconds == pytest.approx(630 * 2**1.06)
 
 
+def test_segment_heart_rate_candidate_uses_samples_and_target_race_band() -> None:
+    cutoff = datetime(2025, 6, 1)
+    runs = [
+        _run(
+            cutoff - timedelta(days=days),
+            4000,
+            speed,
+            maximum_hr=180,
+        )
+        for days, speed in ((3, 2.5), (2, 3.0), (1, 3.5))
+    ]
+    samples: list[dict[str, object]] = []
+    for run, heart_rate in zip(runs, (120.0, 140.0, 160.0), strict=True):
+        route = run["route"]
+        assert isinstance(route, WorkoutRoute)
+        samples.extend({"startDate": point.time, "value": heart_rate} for point in route.points)
+
+    estimate = evaluate_segment_predictions(
+        pd.DataFrame(runs),
+        cutoff,
+        expected_ascent_m=0,
+        heart_rate_samples=pd.DataFrame(samples),
+    )[5000].estimates["segment_heart_rate"]
+
+    expected_target_hr = 180 * 0.975
+    expected_speed = -0.5 + 0.025 * expected_target_hr
+    assert estimate.predicted_seconds == pytest.approx(5000 / expected_speed, abs=15)
+    assert estimate.extrapolated
+
+
+def test_segment_heart_rate_is_unavailable_without_segment_samples() -> None:
+    cutoff = datetime(2025, 6, 1)
+    runs = [
+        _run(
+            cutoff - timedelta(days=days),
+            4000,
+            average_hr=120 + 10 * days,
+            maximum_hr=180,
+        )
+        for days in (3, 2, 1)
+    ]
+
+    result = evaluate_segment_predictions(pd.DataFrame(runs), cutoff, expected_ascent_m=0)[5000]
+
+    assert "segment_heart_rate" not in result.estimates
+    assert "segment_heart_rate" in result.unavailable_estimates
+    assert "valid average heart rate" in result.unavailable_estimates["segment_heart_rate"]
+
+
+def test_critical_speed_fits_multiple_segment_distances() -> None:
+    cutoff = datetime(2025, 6, 1)
+    workouts = pd.DataFrame([_run(cutoff - timedelta(days=i), 6000, 4) for i in (3, 2, 1)])
+
+    results = evaluate_segment_predictions(workouts, cutoff, 0)
+
+    assert results[5000].estimates["critical_speed"].predicted_seconds == pytest.approx(1250, abs=1)
+    assert results[10000].estimates["critical_speed"].extrapolated
+    assert "critical_speed" not in results[21097].estimates
+
+
+def test_critical_speed_backtest_excludes_target_workout_segments() -> None:
+    target_start = datetime(2025, 6, 1)
+    prior = [_run(target_start - timedelta(days=i), 6000, 4) for i in (3, 2, 1)]
+    target = _run(target_start, 5000, 10)
+
+    case = next(
+        case
+        for case in backtest_segment_efforts(pd.DataFrame([*prior, target]))
+        if case.target_date == target_start and case.target_distance_m == 5000
+    )
+
+    assert case.estimates["critical_speed"].predicted_seconds == pytest.approx(1250, abs=1)
+
+
+def test_critical_speed_requires_three_distinct_prior_workouts() -> None:
+    cutoff = datetime(2025, 6, 1)
+    workouts = pd.DataFrame([_run(cutoff - timedelta(days=i), 6000, 4) for i in (2, 1)])
+
+    result = evaluate_segment_predictions(workouts, cutoff, 0)[5000]
+
+    assert "critical_speed" not in result.estimates
+    assert "3 distinct completed workouts" in result.unavailable_estimates["critical_speed"]
+
+
+def test_critical_speed_long_segment_supports_marathon_within_two_times_cap() -> None:
+    cutoff = datetime(2025, 6, 1)
+    workouts = pd.DataFrame([_run(cutoff - timedelta(days=i), 22000, 4) for i in (3, 2, 1)])
+
+    estimate = evaluate_segment_predictions(workouts, cutoff, 0)[42195].estimates["critical_speed"]
+
+    assert estimate.predicted_seconds > 0
+    assert estimate.extrapolated
+
+
+def test_csv_reports_extrapolated_and_unavailable_candidates(tmp_path: Path) -> None:
+    target_date = datetime(2025, 1, 1)
+    case = BacktestCase(
+        target_distance_m=5000,
+        target_date=target_date,
+        actual_seconds=1500,
+        status="sufficient",
+        evidence_count=3,
+        estimates={"critical_speed": RaceEstimate(1400, "critical_speed", True)},
+        actual_distance_m=5000,
+        unavailable_estimates={"heart_rate": "No observed maximum."},
+    )
+    output = tmp_path / "report.csv"
+
+    evaluate_race_times.write_report([case], output)
+
+    rows = pd.read_csv(output)
+    critical_speed = rows[rows["method"] == "critical_speed"].iloc[0]
+    heart_rate = rows[rows["method"] == "heart_rate"].iloc[0]
+    assert critical_speed["model_extrapolated"]
+    assert heart_rate["status"] == "unavailable"
+    assert heart_rate["reason"] == "No observed maximum."
+
+
 def test_fast_riegel_uses_recency_weights_instead_of_the_fastest_effort() -> None:
     cutoff = datetime(2025, 6, 1)
     efforts = [
@@ -189,10 +319,17 @@ def test_fast_riegel_has_paired_elevation_estimates() -> None:
     for i in range(24):
         start = cutoff - timedelta(days=i + 1)
         ascent = float(i * 5)
-        duration = 800 + ascent * 2
+        average_hr = float(140 + 4 * (i % 6))
+        duration = 800 + ascent * 0.1 - (average_hr - 150) * 2
         efforts.append(
             RaceEffort(
-                2500, duration, start, elevation_gain_m=ascent, end=start + timedelta(hours=1)
+                2500,
+                duration,
+                start,
+                elevation_gain_m=ascent,
+                end=start + timedelta(hours=1),
+                average_hr_bpm=average_hr,
+                maximum_hr_bpm=190,
             )
         )
 
@@ -203,9 +340,13 @@ def test_fast_riegel_has_paired_elevation_estimates() -> None:
     assert flat.elevation is not None
     assert hilly.elevation is not None
     assert flat.elevation.status == hilly.elevation.status == "available"
+    assert hilly.elevation.coefficient_s_per_m is not None
     assert "riegel_p10" in hilly.elevation.baseline_estimates
+    assert "segment_heart_rate" in hilly.elevation.baseline_estimates
+    assert "segment_heart_rate" in hilly.elevation.adjusted_estimates
     assert hilly.elevation.adjusted_estimates["riegel_p10"].predicted_seconds == pytest.approx(
-        flat.elevation.adjusted_estimates["riegel_p10"].predicted_seconds + 60
+        flat.elevation.adjusted_estimates["riegel_p10"].predicted_seconds
+        + hilly.elevation.coefficient_s_per_m * 30
     )
 
 
@@ -220,10 +361,14 @@ def test_prediction_output_includes_selected_segment_candidate(
     assert evaluate_race_times.print_predictions(workouts, efforts, 50) == 0
 
     output = capsys.readouterr().out
-    assert "Provisional candidate: segment Riegel p10" in output
+    assert (
+        "Experimental GPS-segment candidates include Riegel p10, Critical Speed and HR pace."
+        in output
+    )
     assert "5000 m segments: sufficient" in output
     assert "all_evidence riegel:" in output
     assert "all_evidence riegel_p10:" in output
+    assert "segment_heart_rate unavailable:" in output
     assert "elevation unavailable:" in output
 
 
@@ -262,13 +407,13 @@ def test_backtest_cli_does_not_create_csv_without_output(
 ) -> None:
     zip_path = tmp_path / "export.zip"
     zip_path.touch()
-    parsed = SimpleNamespace(workouts=pd.DataFrame())
+    parsed = SimpleNamespace(workouts=pd.DataFrame(), records_by_type={})
     parser = MagicMock()
     parser.__enter__.return_value = parser
     parser.parse.return_value = parsed
     monkeypatch.setattr(evaluate_race_times, "ExportParser", lambda: parser)
     monkeypatch.setattr(evaluate_race_times, "race_efforts_from_workouts", lambda _: [])
-    monkeypatch.setattr(evaluate_race_times, "backtest_segment_efforts", lambda *_: [])
+    monkeypatch.setattr(evaluate_race_times, "backtest_segment_efforts", lambda *_, **__: [])
     write_report = MagicMock()
     monkeypatch.setattr(evaluate_race_times, "write_report", write_report)
     monkeypatch.setattr("sys.argv", ["evaluate_race_times", str(zip_path)])

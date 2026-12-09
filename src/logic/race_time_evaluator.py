@@ -10,6 +10,9 @@ import pandas as pd
 from logic.constants import (
     RACE_DEFAULT_EXPECTED_ASCENT_M,
     RACE_EVALUATION_WINDOW_DAYS,
+    RACE_HEART_RATE_MAX_VALID_BPM,
+    RACE_HEART_RATE_MAX_WINDOW_DAYS,
+    RACE_HEART_RATE_TARGET_BANDS,
     RACE_MAX_EXTRAPOLATION_FACTOR,
     RACE_MIN_ELEVATION_CALIBRATION_EFFORTS,
     RACE_MIN_EVIDENCE_EFFORTS,
@@ -34,6 +37,8 @@ class RaceEffort:
     temperature_c: float | None = None
     humidity_pct: float | None = None
     end: datetime | None = None
+    average_hr_bpm: float | None = None
+    maximum_hr_bpm: float | None = None
 
 
 @dataclass(frozen=True)
@@ -42,6 +47,7 @@ class RaceEstimate:
 
     predicted_seconds: float
     method: str
+    extrapolated: bool = False
 
 
 @dataclass(frozen=True)
@@ -67,6 +73,7 @@ class RaceEvaluation:
     estimates: dict[str, RaceEstimate]
     limitations: tuple[str, ...]
     elevation: ElevationEvaluation | None = None
+    unavailable_estimates: dict[str, str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -82,10 +89,11 @@ class BacktestCase:
     actual_distance_m: float
     elevation: ElevationEvaluation | None = None
     target_ascent_m: float | None = None
+    unavailable_estimates: dict[str, str] = field(default_factory=dict)
 
 
 class RaceTimeEvaluator:
-    """Evaluate four documented candidate methods and backtest without look-ahead."""
+    """Evaluate documented candidates and backtest without look-ahead."""
 
     def __init__(self, gps_min_coverage: float = 0.8) -> None:
         self.gps_min_coverage = gps_min_coverage
@@ -192,7 +200,9 @@ class RaceTimeEvaluator:
         tolerance: float,
         expected_ascent_m: float | None,
     ) -> RaceEvaluation:
-        recent = self._recent_efforts(efforts, evaluation_date)
+        effort_list = list(efforts)
+        recent = self._recent_efforts(effort_list, evaluation_date)
+        observed_maximum = self._observed_heart_rate_maximum(effort_list, evaluation_date)
         limitations = self._limitations(recent)
         if target_distance_m <= 0:
             return RaceEvaluation("insufficient", len(recent), {}, limitations)
@@ -200,7 +210,9 @@ class RaceTimeEvaluator:
         if reason is not None:
             return RaceEvaluation("insufficient", len(recent), {}, limitations + (reason,))
 
-        estimates = self._candidate_estimates(recent, target_distance_m, evaluation_date)
+        estimates = self._candidate_estimates(
+            recent, target_distance_m, evaluation_date, observed_maximum
+        )
         if not estimates:
             return RaceEvaluation(
                 "insufficient",
@@ -209,9 +221,23 @@ class RaceTimeEvaluator:
                 limitations + ("candidate method could not fit evidence",),
             )
         elevation = self._evaluate_elevation(
-            recent, target_distance_m, evaluation_date, tolerance, expected_ascent_m
+            recent,
+            target_distance_m,
+            evaluation_date,
+            tolerance,
+            expected_ascent_m,
+            observed_maximum,
         )
-        return RaceEvaluation("sufficient", len(recent), estimates, limitations, elevation)
+        return RaceEvaluation(
+            "sufficient",
+            len(recent),
+            estimates,
+            limitations,
+            elevation,
+            self._unavailable_candidate_reasons(
+                recent, target_distance_m, evaluation_date, observed_maximum
+            ),
+        )
 
     def _insufficient_reason(
         self, recent: list[RaceEffort], target_distance_m: float, tolerance: float
@@ -232,7 +258,11 @@ class RaceTimeEvaluator:
         return None
 
     def _candidate_estimates(
-        self, recent: list[RaceEffort], target_distance_m: float, evaluation_date: datetime
+        self,
+        recent: list[RaceEffort],
+        target_distance_m: float,
+        evaluation_date: datetime,
+        observed_maximum: float | None = None,
     ) -> dict[str, RaceEstimate]:
         weights = self._recency_weights(recent, evaluation_date)
         estimates = {
@@ -253,9 +283,130 @@ class RaceTimeEvaluator:
                 "vdot",
             ),
         }
+        heart_rate_estimate, _ = self._heart_rate_estimate(
+            recent, target_distance_m, evaluation_date, observed_maximum
+        )
+        if heart_rate_estimate is not None:
+            estimates["heart_rate"] = heart_rate_estimate
         return {
             name: estimate for name, estimate in estimates.items() if estimate.predicted_seconds > 0
         }
+
+    def _unavailable_candidate_reasons(
+        self,
+        recent: list[RaceEffort],
+        target_distance_m: float,
+        evaluation_date: datetime,
+        observed_maximum: float | None = None,
+    ) -> dict[str, str]:
+        _, reason = self._heart_rate_estimate(
+            recent, target_distance_m, evaluation_date, observed_maximum
+        )
+        return {"heart_rate": reason} if reason is not None else {}
+
+    @staticmethod
+    def _valid_heart_rate(value: float | None) -> bool:
+        return value is not None and isfinite(value) and 0 < value <= RACE_HEART_RATE_MAX_VALID_BPM
+
+    def _observed_heart_rate_maximum(
+        self, efforts: list[RaceEffort], evaluation_date: datetime
+    ) -> float | None:
+        window_start = evaluation_date - timedelta(days=RACE_HEART_RATE_MAX_WINDOW_DAYS)
+        maxima: list[float] = []
+        for effort in efforts:
+            maximum = effort.maximum_hr_bpm
+            if (
+                effort.end is not None
+                and effort.start <= effort.end <= evaluation_date
+                and window_start <= effort.end
+                and maximum is not None
+                and self._valid_heart_rate(maximum)
+            ):
+                maxima.append(maximum)
+        return max(maxima) if maxima else None
+
+    def _heart_rate_estimate(
+        self,
+        efforts: list[RaceEffort],
+        target_distance_m: float,
+        evaluation_date: datetime,
+        observed_maximum: float | None,
+    ) -> tuple[RaceEstimate | None, str | None]:
+        band_targets = [
+            distance
+            for distance in RACE_HEART_RATE_TARGET_BANDS
+            if abs(target_distance_m - distance)
+            <= distance * RACE_TARGET_TOLERANCE_FRACTIONS[distance]
+        ]
+        if not band_targets:
+            return None, "No heart-rate target band is configured for this distance."
+        band_distance = min(band_targets, key=lambda distance: abs(target_distance_m - distance))
+        band = RACE_HEART_RATE_TARGET_BANDS[band_distance]
+        if observed_maximum is None:
+            return None, (
+                "No valid maximum heart rate was observed in a completed workout "
+                f"during the preceding {RACE_HEART_RATE_MAX_WINDOW_DAYS} days."
+            )
+        calibration = [
+            effort
+            for effort in efforts
+            if effort.end is not None
+            and effort.start <= effort.end <= evaluation_date
+            and self._valid_heart_rate(effort.average_hr_bpm)
+        ]
+        if len(calibration) < RACE_MIN_EVIDENCE_EFFORTS:
+            return None, "At least 3 completed efforts with valid average heart rate are required."
+        tolerance = RACE_TARGET_TOLERANCE_FRACTIONS[band_distance]
+        reason = self._insufficient_reason(calibration, target_distance_m, tolerance)
+        if reason is not None:
+            return None, f"Heart-rate calibration evidence is insufficient: {reason}."
+
+        target_hr = observed_maximum * sum(band) / 2
+        return self._fit_heart_rate_speed(
+            calibration, target_distance_m, target_hr, evaluation_date
+        )
+
+    def _fit_heart_rate_speed(
+        self,
+        calibration: list[RaceEffort],
+        target_distance_m: float,
+        target_hr: float,
+        evaluation_date: datetime,
+    ) -> tuple[RaceEstimate | None, str | None]:
+        heart_rates = [
+            effort.average_hr_bpm for effort in calibration if effort.average_hr_bpm is not None
+        ]
+        if len(set(heart_rates)) < 2:
+            return None, "Average heart rate does not vary enough to fit a speed relationship."
+        weights = self._recency_weights(calibration, evaluation_date)
+        weight_sum = sum(weights)
+        mean_hr = sum(hr * weight for hr, weight in zip(heart_rates, weights, strict=True))
+        mean_hr /= weight_sum
+        speeds = [effort.distance_m / effort.duration_s for effort in calibration]
+        mean_speed = sum(speed * weight for speed, weight in zip(speeds, weights, strict=True))
+        mean_speed /= weight_sum
+        variance = sum(
+            weight * (hr - mean_hr) ** 2 for hr, weight in zip(heart_rates, weights, strict=True)
+        )
+        if variance <= 0 or not isfinite(variance):
+            return None, "Average heart rate does not vary enough to fit a speed relationship."
+        covariance = sum(
+            weight * (hr - mean_hr) * (speed - mean_speed)
+            for hr, speed, weight in zip(heart_rates, speeds, weights, strict=True)
+        )
+        slope = covariance / variance
+        if not isfinite(slope) or slope <= 0:
+            return None, "Average heart rate and speed do not have a positive relationship."
+        predicted_speed = mean_speed + slope * (target_hr - mean_hr)
+        if not isfinite(predicted_speed) or predicted_speed <= 0:
+            return None, "The heart-rate-to-speed fit produced a non-positive prediction."
+        observed_minimum = min(heart_rates)
+        observed_average_maximum = max(heart_rates)
+        extrapolated = not observed_minimum <= target_hr <= observed_average_maximum
+        return (
+            RaceEstimate(target_distance_m / predicted_speed, "heart_rate", extrapolated),
+            None,
+        )
 
     def _fit_elevation_coefficient(
         self, efforts: list[RaceEffort], evaluation_date: datetime
@@ -307,6 +458,7 @@ class RaceTimeEvaluator:
         evaluation_date: datetime,
         tolerance: float,
         expected_ascent_m: float | None,
+        observed_maximum: float | None,
     ) -> ElevationEvaluation:
         known = [
             effort
@@ -335,7 +487,12 @@ class RaceTimeEvaluator:
         if coefficient is None:
             return unavailable(reason)
         return self._build_elevation_evaluation(
-            known, target_distance_m, evaluation_date, expected_ascent_m, coefficient
+            known,
+            target_distance_m,
+            evaluation_date,
+            expected_ascent_m,
+            coefficient,
+            observed_maximum,
         )
 
     def _build_elevation_evaluation(
@@ -345,25 +502,23 @@ class RaceTimeEvaluator:
         evaluation_date: datetime,
         expected_ascent_m: float,
         coefficient: float,
+        observed_maximum: float | None,
     ) -> ElevationEvaluation:
-        flat = [
-            replace(effort, duration_s=effort.duration_s - coefficient * effort.elevation_gain_m)
-            for effort in known
-            if effort.elevation_gain_m is not None
-        ]
-        if any(effort.duration_s <= 0 for effort in flat):
+        flat = self._flat_elevation_efforts(known, coefficient)
+        if flat is None:
             reason = "Calibrated flat duration is non-positive."
             return ElevationEvaluation(
                 "unavailable", reason, expected_ascent_m, len(known), coefficient
             )
-        baseline = self._candidate_estimates(known, target_distance_m, evaluation_date)
-        adjusted = self._candidate_estimates(flat, target_distance_m, evaluation_date)
-        adjusted = {
-            name: RaceEstimate(estimate.predicted_seconds + coefficient * expected_ascent_m, name)
-            for name, estimate in adjusted.items()
-            if name in baseline
-        }
-        baseline = {name: estimate for name, estimate in baseline.items() if name in adjusted}
+        baseline, adjusted = self._paired_elevation_estimates(
+            known,
+            flat,
+            target_distance_m,
+            evaluation_date,
+            expected_ascent_m,
+            coefficient,
+            observed_maximum,
+        )
         if not adjusted:
             reason = "No comparable candidate estimates."
             return ElevationEvaluation(
@@ -385,6 +540,45 @@ class RaceTimeEvaluator:
             baseline,
             adjusted,
         )
+
+    @staticmethod
+    def _flat_elevation_efforts(
+        efforts: list[RaceEffort], coefficient: float
+    ) -> list[RaceEffort] | None:
+        flat = [
+            replace(effort, duration_s=effort.duration_s - coefficient * effort.elevation_gain_m)
+            for effort in efforts
+            if effort.elevation_gain_m is not None
+        ]
+        return None if any(effort.duration_s <= 0 for effort in flat) else flat
+
+    def _paired_elevation_estimates(
+        self,
+        known: list[RaceEffort],
+        flat: list[RaceEffort],
+        target_distance_m: float,
+        evaluation_date: datetime,
+        expected_ascent_m: float,
+        coefficient: float,
+        observed_maximum: float | None,
+    ) -> tuple[dict[str, RaceEstimate], dict[str, RaceEstimate]]:
+        baseline = self._candidate_estimates(
+            known, target_distance_m, evaluation_date, observed_maximum
+        )
+        adjusted = self._candidate_estimates(
+            flat, target_distance_m, evaluation_date, observed_maximum
+        )
+        adjusted = {
+            name: RaceEstimate(
+                estimate.predicted_seconds + coefficient * expected_ascent_m,
+                name,
+                estimate.extrapolated,
+            )
+            for name, estimate in adjusted.items()
+            if name in baseline
+        }
+        baseline = {name: estimate for name, estimate in baseline.items() if name in adjusted}
+        return baseline, adjusted
 
     @staticmethod
     def _limitations(efforts: list[RaceEffort]) -> tuple[str, ...]:
@@ -593,6 +787,7 @@ class RaceTimeEvaluator:
                     actual_distance_m=target.distance_m,
                     elevation=report.elevation,
                     target_ascent_m=target.elevation_gain_m,
+                    unavailable_estimates=report.unavailable_estimates,
                 )
             )
         return cases
@@ -651,6 +846,8 @@ def _race_effort_from_workout(row: object) -> RaceEffort | None:
         temperature_c=_optional_number(getattr(row, "WeatherTemperature", None)),
         humidity_pct=_optional_number(getattr(row, "WeatherHumidity", None)),
         end=_workout_datetime(end_value),
+        average_hr_bpm=_optional_number(getattr(row, "averageHeartRate", None)),
+        maximum_hr_bpm=_optional_number(getattr(row, "maximumHeartRate", None)),
     )
 
 

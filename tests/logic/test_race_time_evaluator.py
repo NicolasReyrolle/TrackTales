@@ -192,6 +192,84 @@ def test_heart_rate_backtest_excludes_target_maximum_from_calibration() -> None:
     assert case.estimates["heart_rate"] == expected.estimates["heart_rate"]
 
 
+def test_heart_rate_requires_configured_distance_band_and_sufficient_hr_distance() -> None:
+    evaluation_date = datetime(2025, 6, 1, tzinfo=UTC)
+    efforts = _heart_rate_efforts(evaluation_date)
+    evaluator = RaceTimeEvaluator()
+
+    custom = evaluator.evaluate(efforts, 15000, evaluation_date)
+    short_hr_efforts = [replace(effort, distance_m=2000) for effort in efforts]
+    long_without_hr = _effort(
+        distance_m=12000,
+        duration_s=4000,
+        start=evaluation_date - timedelta(days=4),
+        maximum_hr_bpm=180,
+    )
+    insufficient = evaluator.evaluate([*short_hr_efforts, long_without_hr], 10000, evaluation_date)
+
+    assert "No heart-rate target band" in custom.unavailable_estimates["heart_rate"]
+    assert "insufficient distance" in insufficient.unavailable_estimates["heart_rate"]
+
+
+@pytest.mark.parametrize(
+    ("heart_rates", "reason"),
+    [
+        ((140, 140, 140), "does not vary enough"),
+        ((160, 140, 120), "do not have a positive relationship"),
+    ],
+)
+def test_heart_rate_rejects_invalid_speed_relationship(
+    heart_rates: tuple[int, int, int], reason: str
+) -> None:
+    evaluation_date = datetime(2025, 6, 1, tzinfo=UTC)
+    efforts = [
+        replace(effort, average_hr_bpm=heart_rate)
+        for effort, heart_rate in zip(
+            _heart_rate_efforts(evaluation_date), heart_rates, strict=True
+        )
+    ]
+
+    report = RaceTimeEvaluator().evaluate(efforts, 5000, evaluation_date)
+
+    assert "heart_rate" not in report.estimates
+    assert reason in report.unavailable_estimates["heart_rate"]
+
+
+def test_heart_rate_rejects_nonpositive_extrapolated_speed() -> None:
+    evaluation_date = datetime(2025, 6, 1, tzinfo=UTC)
+    efforts = [
+        replace(effort, average_hr_bpm=heart_rate, maximum_hr_bpm=40)
+        for effort, heart_rate in zip(
+            _heart_rate_efforts(evaluation_date), (150, 170, 190), strict=True
+        )
+    ]
+
+    report = RaceTimeEvaluator().evaluate(efforts, 5000, evaluation_date)
+
+    assert "heart_rate" not in report.estimates
+    assert "non-positive prediction" in report.unavailable_estimates["heart_rate"]
+
+
+def test_elevation_adjustment_rejects_nonpositive_flat_duration() -> None:
+    evaluation_date = datetime(2025, 6, 1, tzinfo=UTC)
+    efforts = [
+        _effort(
+            distance_m=5000,
+            duration_s=2 * (1000 + i * 10) - 100,
+            elevation_gain_m=1000 + i * 10,
+            start=evaluation_date - timedelta(days=i + 1),
+        )
+        for i in range(24)
+    ]
+
+    report = RaceTimeEvaluator().evaluate(efforts, 5000, evaluation_date, 100)
+
+    assert report.estimates
+    assert report.elevation is not None
+    assert report.elevation.status == "unavailable"
+    assert "flat duration is non-positive" in report.elevation.reason
+
+
 def test_missing_stale_and_insufficient_evidence_are_rejected() -> None:
     """Missing and low-count evidence must produce insufficient status."""
     evaluation_date = datetime(2025, 6, 1, tzinfo=UTC)

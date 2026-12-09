@@ -8,8 +8,17 @@ from unittest.mock import MagicMock
 import pandas as pd
 import pytest
 
-from logic.race_time_evaluator import BacktestCase, RaceEffort, RaceEstimate
+from logic.race_time_evaluator import (
+    BacktestCase,
+    ElevationEvaluation,
+    RaceEffort,
+    RaceEstimate,
+    RaceEvaluation,
+)
 from logic.race_time_segments import (
+    _critical_speed_elevation,
+    _critical_speed_estimate,
+    _merge_critical_speed,
     _SegmentEvaluator,
     backtest_segment_efforts,
     evaluate_segment_predictions,
@@ -235,6 +244,75 @@ def test_critical_speed_fits_multiple_segment_distances() -> None:
     assert results[5000].estimates["critical_speed"].predicted_seconds == pytest.approx(1250, abs=1)
     assert results[10000].estimates["critical_speed"].extrapolated
     assert "critical_speed" not in results[21097].estimates
+
+
+def test_critical_speed_rejects_missing_distances_and_excessive_extrapolation() -> None:
+    cutoff = datetime(2025, 6, 1)
+    efforts = [
+        RaceEffort(
+            distance_m=distance,
+            duration_s=(distance - 500) / 4,
+            start=cutoff - timedelta(days=days),
+            end=cutoff - timedelta(days=days) + timedelta(hours=1),
+        )
+        for days, distance in ((3, 1000), (2, 3000), (1, 5000))
+    ]
+
+    estimate, reason = _critical_speed_estimate(
+        [RaceEffort(5000, 1000, effort.start, end=effort.end) for effort in efforts], 5000, cutoff
+    )
+    distant_estimate, distant_reason = _critical_speed_estimate(efforts, 11000, cutoff)
+
+    assert estimate is None
+    assert reason is not None and "3 distinct segment distances" in reason
+    assert distant_estimate is None
+    assert distant_reason is not None and "half the target distance" in distant_reason
+
+
+def test_critical_speed_elevation_uses_paired_known_ascent_segments() -> None:
+    cutoff = datetime(2025, 6, 1)
+    efforts = []
+    for days in (3, 2, 1):
+        start = cutoff - timedelta(days=days)
+        ascent = float(days * 5)
+        for distance in (1000, 3000, 5000):
+            efforts.append(
+                RaceEffort(
+                    distance,
+                    (distance - 500) / 4 + 2 * ascent,
+                    start,
+                    end=start + timedelta(hours=1),
+                    elevation_gain_m=ascent,
+                )
+            )
+    elevation = ElevationEvaluation("available", "", 100, len(efforts), 2)
+
+    result = _critical_speed_elevation(efforts, 5000, cutoff, elevation)
+
+    assert "critical_speed" in result.baseline_estimates
+    assert result.adjusted_estimates["critical_speed"].predicted_seconds == pytest.approx(1325)
+    assert not elevation.adjusted_estimates
+
+
+def test_critical_speed_can_supply_estimate_when_half_distance_segments_are_insufficient() -> None:
+    cutoff = datetime(2025, 6, 1)
+    efforts = [
+        RaceEffort(
+            distance,
+            (distance - 500) / 4,
+            cutoff - timedelta(days=days),
+            end=cutoff - timedelta(days=days) + timedelta(hours=1),
+        )
+        for days, distance in ((3, 1000), (2, 3000), (1, 5000))
+    ]
+    result = RaceEvaluation("insufficient", 0, {}, ("no qualifying efforts",))
+
+    merged = _merge_critical_speed(result, efforts, 5000, cutoff)
+
+    assert merged.status == "sufficient"
+    assert merged.evidence_count == 3
+    assert merged.estimates["critical_speed"].predicted_seconds == pytest.approx(1125)
+    assert not merged.limitations
 
 
 def test_critical_speed_backtest_excludes_target_workout_segments() -> None:

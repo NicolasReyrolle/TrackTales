@@ -3,6 +3,7 @@
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from math import isfinite
+from typing import cast
 
 import pandas as pd
 
@@ -170,13 +171,16 @@ def _segment_effort(source: _SegmentSource, distance_m: float) -> RaceEffort | N
             segment_heart_rates.append(heart_rate)
     segment = build_segment_row(source.effort.start, round(distance_m), window)
     gain = segment[6]
-    segment_effort: RaceEffort = replace(
-        source.effort,
-        distance_m=distance_m,
-        duration_s=duration,
-        elevation_gain_m=gain if isinstance(gain, (int, float)) and isfinite(gain) else None,
-        average_hr_bpm=(
-            sum(segment_heart_rates) / len(segment_heart_rates) if segment_heart_rates else None
+    segment_effort = cast(
+        RaceEffort,
+        replace(
+            source.effort,
+            distance_m=distance_m,
+            duration_s=duration,
+            elevation_gain_m=gain if isinstance(gain, (int, float)) and isfinite(gain) else None,
+            average_hr_bpm=(
+                sum(segment_heart_rates) / len(segment_heart_rates) if segment_heart_rates else None
+            ),
         ),
     )
     return segment_effort
@@ -306,10 +310,13 @@ def _critical_speed_elevation(
         "critical_speed",
         adjusted.extrapolated,
     )
-    updated_elevation: ElevationEvaluation = replace(
-        elevation,
-        baseline_estimates=baseline_estimates,
-        adjusted_estimates=adjusted_estimates,
+    updated_elevation = cast(
+        ElevationEvaluation,
+        replace(
+            elevation,
+            baseline_estimates=baseline_estimates,
+            adjusted_estimates=adjusted_estimates,
+        ),
     )
     return updated_elevation
 
@@ -348,8 +355,9 @@ def _merge_critical_speed(
             evidence_count=len(unique_workouts),
             limitations=result.limitations[:-1],
         )
-    merged_result: RaceEvaluation = replace(
-        result, estimates=estimates, unavailable_estimates=unavailable
+    merged_result = cast(
+        RaceEvaluation,
+        replace(result, estimates=estimates, unavailable_estimates=unavailable),
     )
     return merged_result
 

@@ -264,9 +264,11 @@ def test_critical_speed_rejects_missing_distances_and_excessive_extrapolation() 
     distant_estimate, distant_reason = _critical_speed_estimate(efforts, 11000, cutoff)
 
     assert estimate is None
-    assert reason is not None and "3 distinct segment distances" in reason
+    assert reason is not None
+    assert "3 distinct segment distances" in reason
     assert distant_estimate is None
-    assert distant_reason is not None and "half the target distance" in distant_reason
+    assert distant_reason is not None
+    assert "half the target distance" in distant_reason
 
 
 def test_critical_speed_elevation_uses_paired_known_ascent_segments() -> None:

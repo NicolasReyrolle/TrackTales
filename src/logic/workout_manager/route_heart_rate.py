@@ -27,6 +27,20 @@ def normalize_heart_rate_datetime(value: object) -> datetime | None:
     return timestamp.to_pydatetime()
 
 
+def _resolve_time_bounds(
+    sample_times: pd.Series,  # type: ignore[type-arg]
+    start: datetime,
+    end: datetime,
+) -> tuple[pd.Series, pd.Timestamp, pd.Timestamp]:  # type: ignore[type-arg]
+    """Return (normalised sample_times, start_bound, end_bound) aligned to the same tz."""
+    if pd.api.types.is_datetime64_any_dtype(sample_times.dtype):
+        if isinstance(sample_times.dtype, pd.DatetimeTZDtype):
+            return sample_times, pd.Timestamp(start, tz="UTC"), pd.Timestamp(end, tz="UTC")
+        return sample_times, pd.Timestamp(start), pd.Timestamp(end)
+    converted = pd.to_datetime(sample_times, utc=True, errors="coerce")
+    return converted, pd.Timestamp(start, tz="UTC"), pd.Timestamp(end, tz="UTC")
+
+
 def extract_workout_heart_rate_samples(
     samples: pd.DataFrame,
     start_date: datetime | None,
@@ -41,17 +55,7 @@ def extract_workout_heart_rate_samples(
         return []
 
     sample_times = samples["startDate"]
-    if pd.api.types.is_datetime64_any_dtype(sample_times.dtype):
-        if isinstance(sample_times.dtype, pd.DatetimeTZDtype):
-            start_bound = pd.Timestamp(start, tz="UTC")
-            end_bound = pd.Timestamp(end, tz="UTC")
-        else:
-            start_bound = pd.Timestamp(start)
-            end_bound = pd.Timestamp(end)
-    else:
-        sample_times = pd.to_datetime(sample_times, utc=True, errors="coerce")
-        start_bound = pd.Timestamp(start, tz="UTC")
-        end_bound = pd.Timestamp(end, tz="UTC")
+    sample_times, start_bound, end_bound = _resolve_time_bounds(sample_times, start, end)
     valid = sample_times.between(start_bound, end_bound, inclusive="both")
     extracted = []
     for raw_time, raw_value in zip(sample_times[valid], samples.loc[valid, "value"], strict=True):

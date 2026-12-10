@@ -756,9 +756,10 @@ class RaceTimeEvaluator:
         upper = target_m * (1 + tolerance)
         targets = [
             effort
-            for effort in efforts
             if lower <= effort.distance_m <= upper
             and self._valid_effort(effort)
+            and effort.end is not None
+            and effort.start <= effort.end
             and effort.gps_coverage >= self.gps_min_coverage
         ]
         cases = []

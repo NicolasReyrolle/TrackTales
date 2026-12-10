@@ -72,7 +72,9 @@ class _SegmentEvaluator(RaceTimeEvaluator):
                 heart_rate.extrapolated,
             )
         if predicted > 0:
-            estimates["riegel_p10"] = RaceEstimate(predicted, "riegel_p10")
+            estimates["riegel_p10"] = RaceEstimate(
+                predicted, "riegel_p10", target_distance_m > max(effort.distance_m for effort in recent)
+            )
         return estimates
 
     def _unavailable_candidate_reasons(

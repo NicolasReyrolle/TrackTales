@@ -756,6 +756,7 @@ class RaceTimeEvaluator:
         upper = target_m * (1 + tolerance)
         targets = [
             effort
+            for effort in efforts
             if lower <= effort.distance_m <= upper
             and self._valid_effort(effort)
             and effort.end is not None

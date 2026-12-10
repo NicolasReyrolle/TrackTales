@@ -670,7 +670,7 @@ def test_prediction_output_includes_selected_segment_candidate(
     )
     assert "5000 m segments: sufficient" in output
     assert "all_evidence riegel:" in output
-    assert "all_evidence riegel_p10:" in output
+    assert "all_evidence riegel_p10 (extrapolated):" in output
     assert "segment_heart_rate unavailable:" in output
     assert "elevation unavailable:" in output
 

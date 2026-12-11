@@ -19,6 +19,9 @@ excludeAgent: "code-review"
 - Keep public APIs stable unless the task explicitly requests API changes. Do not use compatibility layers unless absolutely necessary.
 - Use `# noqa: ...` or `# type: ignore` only when necessary and scoped to the smallest
   expression/line.
+- When a type checker cannot infer a concrete dataclass type from `dataclasses.replace`,
+  cast the returned value to that dataclass type; annotating only the destination or
+  function return type may leave a value-type mismatch.
 - Break down complex functions into smaller helpers. Maximum cyclomatic complexity of 15 per function, as measured by mccabe (ruff rule C901).
 - Keep functions under 50 lines. If a function must exceed 50 lines, state the reason in the response.
 - Each module must contain fewer than 1000 lines of code, for source and test files. If a change would push a module to 1000 or more lines, split it into smaller modules by feature area or tab before finishing, and report the split in the response. This rule overrides the "minimal, targeted changes" preference; limit the split to the affected module.

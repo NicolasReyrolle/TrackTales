@@ -649,6 +649,7 @@ def test_render_body_health_data_tab_change_schedules_load(
 
     monkeypatch.setattr(state, "selected_main_tab", "summary")
     monkeypatch.setattr(layout, "render_best_segments_tab", MagicMock())
+    monkeypatch.setattr(layout, "render_performance_predictions_tab", MagicMock())
     with (
         patch("ui.layout.ui.row", return_value=DummyContext()),
         patch("ui.layout.ui.input", return_value=DummyComponent()),
@@ -696,6 +697,7 @@ def test_render_body_health_data_tab_change_does_not_schedule_refresh(
 
     monkeypatch.setattr(state, "selected_main_tab", "summary")
     monkeypatch.setattr(layout, "render_best_segments_tab", MagicMock())
+    monkeypatch.setattr(layout, "render_performance_predictions_tab", MagicMock())
     with (
         patch("ui.layout.ui.row", return_value=DummyContext()),
         patch("ui.layout.ui.input", return_value=DummyComponent()),

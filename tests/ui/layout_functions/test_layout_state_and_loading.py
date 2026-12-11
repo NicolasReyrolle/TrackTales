@@ -13,7 +13,7 @@ import pandas as pd
 import pytest
 
 from app_state import state
-from ui import layout
+from ui import layout, summary_tab
 
 from ._helpers import (
     DummyComponent,
@@ -265,9 +265,7 @@ def test_set_longest_metric_from_details_branches(monkeypatch: pytest.MonkeyPatc
     monkeypatch.setattr(state, "metrics_display", dict(state.metrics_display))
     monkeypatch.setattr(state, "metrics_tooltip", dict(state.metrics_tooltip))
     monkeypatch.setattr(state, "metrics_workout_index", dict(state.metrics_workout_index))
-    layout._set_longest_metric_from_details(  # type: ignore[attr-defined]
-        "longest_run", None, "en"
-    )
+    summary_tab.set_longest_metric_from_details("longest_run", None, "en")
     assert state.metrics_tooltip["longest_run"] == "No data"
 
     details = {
@@ -275,23 +273,17 @@ def test_set_longest_metric_from_details_branches(monkeypatch: pytest.MonkeyPatc
         "date": datetime(2025, 2, 3),
         "duration": "oops",
     }
-    layout._set_longest_metric_from_details(  # type: ignore[attr-defined]
-        "longest_run", details, "en"
-    )
+    summary_tab.set_longest_metric_from_details("longest_run", details, "en")
     assert state.metrics["longest_run"] == pytest.approx(0.0)  # type: ignore[arg-type]
     assert state.metrics_display["longest_run"] == "0.0"
     assert state.metrics_tooltip["longest_run"] == "2/3/25"
 
     duration_only = {"distance": 12.3, "duration": 3661}
-    layout._set_longest_metric_from_details(  # type: ignore[attr-defined]
-        "longest_run", duration_only, "en"
-    )
+    summary_tab.set_longest_metric_from_details("longest_run", duration_only, "en")
     assert state.metrics_tooltip["longest_run"] == "1 h 01 min 01 s"
 
     no_date_no_duration = {"distance": 1.0}
-    layout._set_longest_metric_from_details(  # type: ignore[attr-defined]
-        "longest_run", no_date_no_duration, "en"
-    )
+    summary_tab.set_longest_metric_from_details("longest_run", no_date_no_duration, "en")
     assert state.metrics_tooltip["longest_run"] == "No data"
 
 
@@ -303,7 +295,7 @@ def test_set_longest_metric_from_details_rejects_zero_divisor(
     monkeypatch.setattr(state, "metrics_display", dict(state.metrics_display))
     monkeypatch.setattr(state, "metrics_workout_index", dict(state.metrics_workout_index))
     with pytest.raises(ValueError, match="value_divisor must not be zero"):
-        layout._set_longest_metric_from_details(  # type: ignore[attr-defined]
+        summary_tab.set_longest_metric_from_details(
             "longest_run",
             {"value": 10.0},
             "en",
@@ -320,7 +312,7 @@ def test_set_longest_metric_from_details_supports_display_options(
     monkeypatch.setattr(state, "metrics_display", dict(state.metrics_display))
     monkeypatch.setattr(state, "metrics_tooltip", dict(state.metrics_tooltip))
     monkeypatch.setattr(state, "metrics_workout_index", dict(state.metrics_workout_index))
-    layout._set_longest_metric_from_details(  # type: ignore[attr-defined]
+    summary_tab.set_longest_metric_from_details(
         "longest_swim",
         {"value": 1.236, "date": datetime(2025, 3, 4), "duration": 1200, "workout_index": 11},
         "en",
@@ -331,7 +323,7 @@ def test_set_longest_metric_from_details_supports_display_options(
     assert state.metrics_tooltip["longest_swim"] == "3/4/25"
     assert state.metrics_workout_index["longest_swim"] == 11
 
-    layout._set_longest_metric_from_details(  # type: ignore[attr-defined]
+    summary_tab.set_longest_metric_from_details(
         "most_calories_workout",
         {"value": 512.6, "date": datetime(2025, 3, 4), "workout_index": 12},
         "en",
@@ -340,7 +332,7 @@ def test_set_longest_metric_from_details_supports_display_options(
     )
     assert state.metrics_display["most_calories_workout"] == "513"
 
-    layout._set_longest_metric_from_details(  # type: ignore[attr-defined]
+    summary_tab.set_longest_metric_from_details(
         "longest_duration_workout",
         {"value": 7260.0, "date": datetime(2025, 3, 4), "workout_index": 13},
         "en",

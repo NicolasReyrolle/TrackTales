@@ -51,12 +51,7 @@ from ui.css import (
 )
 from ui.health_data_tab import render_health_data_tab
 from ui.helpers import (
-    format_date_label,
-    format_duration_label,
-    format_float,
-    format_hours_minutes_from_seconds,
     format_integer,
-    parse_float,
     qdate_locale_json,
     translate_parser_progress_message,
 )
@@ -68,7 +63,7 @@ from ui.performance_predictions_tab import (
     schedule_performance_predictions_load,
 )
 from ui.running_tab import render_running_health_graphs, render_running_tab
-from ui.summary_tab import render_summary_tab
+from ui.summary_tab import render_summary_tab, set_longest_metric_from_details
 from ui.trends_tab import (
     render_recovery_recommendation,
     render_trends_graphs,
@@ -349,60 +344,6 @@ def _refresh_summary_metrics() -> None:
     metrics_display["calories"] = format_integer(cast(int, metrics["calories"]))
 
 
-def _set_longest_metric_from_details(
-    metric_key: str,
-    details: dict[str, Any] | None,
-    language_code: str,
-    details_value_key: str = "distance",
-    value_divisor: float = 1.0,
-    decimal_places: int = 1,
-    round_to_int: bool = False,
-    display_as_hours_minutes: bool = False,
-) -> None:
-    """Set one personal-record metric display/tooltip from details."""
-    metrics: dict[str, int | float] = state.metrics  # type: ignore[assignment]
-    metrics_display: dict[str, str] = state.metrics_display  # type: ignore[assignment]
-    metrics_tooltip: dict[str, str] = state.metrics_tooltip  # type: ignore[assignment]
-    metrics_workout_index: dict[str, object | None] = state.metrics_workout_index
-    metrics[metric_key] = 0.0
-    metrics_display[metric_key] = format_float(0.0)
-    metrics_workout_index[metric_key] = None
-
-    if details is None:
-        metrics_tooltip[metric_key] = t("No data")
-        return
-
-    if value_divisor == 0:
-        raise ValueError(f"value_divisor must not be zero for metric '{metric_key}'")
-
-    value_float = parse_float(details.get(details_value_key)) or 0.0
-    value_for_display = value_float / value_divisor
-    metrics_workout_index[metric_key] = details.get("workout_index")
-
-    if display_as_hours_minutes:
-        metrics[metric_key] = value_float
-        metrics_display[metric_key] = format_hours_minutes_from_seconds(value_float)
-    elif round_to_int:
-        rounded_value = int(round(value_for_display))
-        metrics[metric_key] = rounded_value
-        metrics_display[metric_key] = format_integer(rounded_value)
-    else:
-        metrics[metric_key] = value_for_display
-        metrics_display[metric_key] = format_float(value_for_display, decimal_places=decimal_places)
-
-    date_value = details.get("date")
-    date_str = format_date_label(date_value, language_code) if date_value is not None else None
-    duration_float = parse_float(details.get("duration"))
-    duration_str = format_duration_label(duration_float) if duration_float is not None else None
-
-    if date_str:
-        metrics_tooltip[metric_key] = date_str
-    elif duration_str:
-        metrics_tooltip[metric_key] = duration_str
-    else:
-        metrics_tooltip[metric_key] = t("No data")
-
-
 def _refresh_longest_workout_metrics() -> None:
     """Refresh overview personal-record metrics and tooltips."""
     language_code = get_language()
@@ -463,7 +404,7 @@ def _refresh_longest_workout_metrics() -> None:
             start_date=state.start_date,
             end_date=state.end_date,
         )
-        _set_longest_metric_from_details(
+        set_longest_metric_from_details(
             config["key"],
             details,
             language_code,

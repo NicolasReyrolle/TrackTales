@@ -108,8 +108,8 @@ def _build_scatter_points(
 
 @ui.refreshable
 def render_running_tab() -> None:
-    """Render running-specific charts and best-segment insights."""
-    if state.selected_main_tab != "running":
+    """Render running charts and health graphs in the Statistics subtab."""
+    if state.selected_main_tab != "running" or state.selected_running_tab != "statistics":
         return
     distance_unit = get_distance_unit()
     elevation_unit = get_elevation_unit()

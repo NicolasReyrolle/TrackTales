@@ -61,6 +61,12 @@ from ui.helpers import (
     translate_parser_progress_message,
 )
 from ui.local_file_picker import LocalFilePicker
+from ui.performance_predictions_tab import (
+    invalidate_performance_predictions,
+    render_performance_predictions_tab,
+    reset_performance_predictions,
+    schedule_performance_predictions_load,
+)
 from ui.running_tab import render_running_health_graphs, render_running_tab
 from ui.summary_tab import render_summary_tab
 from ui.trends_tab import (
@@ -86,8 +92,8 @@ _MAIN_TABS = {
     "running",
     "workouts",
     "health_data",
-    "best_segments",
 }
+_RUNNING_TABS = {"statistics", "best_segments", "performance_predictions"}
 
 
 def schedule_best_segments_load(force: bool = False) -> None:
@@ -540,17 +546,23 @@ def refresh_data() -> None:
     render_trends_graphs.refresh()
     render_health_data_tab.refresh()
     if state.selected_main_tab == "running":
-        render_running_tab.refresh()
+        if state.selected_running_tab == "statistics":
+            render_running_tab.refresh()
     render_best_segments_tab.refresh()
     render_distance_range_selector.refresh()
     render_duration_range_selector.refresh()
     render_workout_table.refresh()
 
     # If user is already on the tab, load asynchronously after invalidation.
-    if state.selected_main_tab == "running":
+    if state.selected_main_tab == "running" and state.selected_running_tab == "statistics":
         schedule_health_data_load()
-    if state.selected_main_tab == "best_segments":
+    if state.selected_main_tab == "running" and state.selected_running_tab == "best_segments":
         schedule_best_segments_load()
+    if (
+        state.selected_main_tab == "running"
+        and state.selected_running_tab == "performance_predictions"
+    ):
+        render_performance_predictions_tab.refresh()
     if state.selected_main_tab == "health_data":
         schedule_health_data_load()
 
@@ -601,7 +613,7 @@ async def _refresh_selected_tab_content(tab_name: str) -> None:
     await asyncio.sleep(0)
     if state.selected_main_tab != tab_name:
         return
-    if tab_name == "running":
+    if tab_name == "running" and state.selected_running_tab == "statistics":
         render_running_tab.refresh()
 
 
@@ -639,14 +651,14 @@ def render_date_range_selector() -> None:
         date_locale = qdate_locale_json(get_language())
 
         date_input = (
-            ui.input(t("Date range"))
+            ui.input(t("Date range"), on_change=_handle_date_range_change)
             .classes(INPUT_MEDIUM_CLASSES)
             .bind_enabled_from(state, "file_loaded")
             .bind_value(state, "date_range_text")
             .props("clearable")
         )
         ui.date(
-            on_change=refresh_data,
+            on_change=_handle_date_range_change,
         ).props(
             f'range default-year-month="{max_date[:7]}" '
             f":locale='{date_locale}' "
@@ -873,9 +885,15 @@ async def load_file() -> None:
         state.records_by_type = records_by_type
         state.file_loaded = True
         state.activity_options = activity_options
+        reset_performance_predictions()
         render_activity_select.refresh()
         render_date_range_selector.refresh()
         refresh_data()
+        if (
+            state.selected_main_tab == "running"
+            and state.selected_running_tab == "performance_predictions"
+        ):
+            schedule_performance_predictions_load()
         ui.notify(t("File parsed successfully."))
     except Exception as e:
         ui.notify(t("Error parsing file: {error}", error=str(e)))
@@ -888,13 +906,33 @@ def _handle_main_tab_change(tab_name: str) -> None:
     """Apply side effects for main-tab selection."""
     state.selected_main_tab = tab_name
     if tab_name == "running":
-        schedule_selected_tab_refresh("running")
-        schedule_health_data_load()
+        _handle_running_tab_change(state.selected_running_tab)
     elif tab_name == "health_data":
         render_health_data_tab.refresh()
         schedule_health_data_load()
+
+
+def _handle_running_tab_change(tab_name: str) -> None:
+    """Apply side effects for a nested Running tab selection."""
+    if tab_name not in _RUNNING_TABS:
+        tab_name = "statistics"
+    state.selected_running_tab = tab_name
+    if not state.file_loaded:
+        return
+    if tab_name == "statistics":
+        schedule_selected_tab_refresh("running")
+        schedule_health_data_load()
     elif tab_name == "best_segments":
         schedule_best_segments_load()
+    elif tab_name == "performance_predictions":
+        render_performance_predictions_tab.refresh()
+        schedule_performance_predictions_load()
+
+
+def _handle_date_range_change() -> None:
+    """Refresh date-filtered views and require explicit prediction recalculation."""
+    refresh_data()
+    invalidate_performance_predictions()
 
 
 def render_body() -> None:
@@ -932,7 +970,6 @@ def render_body() -> None:
         ui.tab("running", t("Running")).bind_enabled_from(state, "file_loaded")
         ui.tab("workouts", t("Workouts")).bind_enabled_from(state, "file_loaded")
         ui.tab("health_data", t("Health Data")).bind_enabled_from(state, "file_loaded")
-        ui.tab("best_segments", t("Best Segments")).bind_enabled_from(state, "file_loaded")
     selected_tab = state.selected_main_tab if state.selected_main_tab in _MAIN_TABS else "summary"
     state.selected_main_tab = selected_tab
 
@@ -959,7 +996,32 @@ def render_body() -> None:
             render_trends_tab()
 
         with ui.tab_panel("running"):
-            render_running_tab()
+
+            def _on_running_tab_change(event: Any) -> None:
+                value = getattr(event, "value", None)
+                tab_name = str(getattr(value, "name", value)) if value is not None else ""
+                _handle_running_tab_change(tab_name)
+
+            with ui.tabs(on_change=_on_running_tab_change).classes(
+                TABS_FULL_CLASSES
+            ) as running_tabs:
+                ui.tab("statistics", t("Statistics"))
+                ui.tab("best_segments", t("Best Segments"))
+                ui.tab("performance_predictions", t("Performance predictions"))
+            selected_running_tab = (
+                state.selected_running_tab
+                if state.selected_running_tab in _RUNNING_TABS
+                else "statistics"
+            )
+            state.selected_running_tab = selected_running_tab
+            running_tabs.value = selected_running_tab
+            with ui.tab_panels(running_tabs, value=selected_running_tab).classes(TABS_FULL_CLASSES):
+                with ui.tab_panel("statistics"):
+                    render_running_tab()
+                with ui.tab_panel("best_segments"):
+                    render_best_segments_tab()
+                with ui.tab_panel("performance_predictions"):
+                    render_performance_predictions_tab()
 
         with ui.tab_panel("workouts"):
             with ui.row().classes(RANGE_SELECTORS_ROW_CLASSES):
@@ -969,5 +1031,6 @@ def render_body() -> None:
 
         with ui.tab_panel("health_data"):
             render_health_data_tab()
-        with ui.tab_panel("best_segments"):
-            render_best_segments_tab()
+
+    if selected_tab == "running":
+        _handle_running_tab_change(state.selected_running_tab)

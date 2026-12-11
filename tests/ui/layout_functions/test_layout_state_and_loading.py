@@ -641,11 +641,13 @@ def test_render_body_health_data_tab_change_schedules_load(
     tabs_created: list[DummyTabs] = []
     fake_app = SimpleNamespace(storage=SimpleNamespace(user={"input_file_path": ""}))
 
-    def _tabs_factory(on_change: Any = None) -> DummyTabs:
-        tabs = DummyTabs(on_change=on_change)
+    def _tabs_factory(*args: Any, on_change: Any = None) -> DummyTabs:
+        callback = on_change if on_change is not None else (args[0] if args else None)
+        tabs = DummyTabs(on_change=callback)
         tabs_created.append(tabs)
         return tabs
 
+    monkeypatch.setattr(state, "selected_main_tab", "summary")
     monkeypatch.setattr(layout, "render_best_segments_tab", MagicMock())
     with (
         patch("ui.layout.ui.row", return_value=DummyContext()),
@@ -686,11 +688,13 @@ def test_render_body_health_data_tab_change_does_not_schedule_refresh(
     tabs_created: list[DummyTabs] = []
     fake_app = SimpleNamespace(storage=SimpleNamespace(user={"input_file_path": ""}))
 
-    def _tabs_factory(on_change: Any = None) -> DummyTabs:
-        tabs = DummyTabs(on_change=on_change)
+    def _tabs_factory(*args: Any, on_change: Any = None) -> DummyTabs:
+        callback = on_change if on_change is not None else (args[0] if args else None)
+        tabs = DummyTabs(on_change=callback)
         tabs_created.append(tabs)
         return tabs
 
+    monkeypatch.setattr(state, "selected_main_tab", "summary")
     monkeypatch.setattr(layout, "render_best_segments_tab", MagicMock())
     with (
         patch("ui.layout.ui.row", return_value=DummyContext()),

@@ -19,7 +19,7 @@ commitizen==4.20.1
 # Type stubs
 pandas-stubs==3.1.2.261202
 lxml-stubs==0.5.1
-types-pywin32==312.0.0.20261122
+types-pywin32==312.0.0.20261202
 
 # Building
 build==1.6.1

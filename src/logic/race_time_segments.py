@@ -73,7 +73,9 @@ class _SegmentEvaluator(RaceTimeEvaluator):
             )
         if predicted > 0:
             estimates["riegel_p10"] = RaceEstimate(
-                predicted, "riegel_p10", target_distance_m > max(effort.distance_m for effort in recent)
+                predicted,
+                "riegel_p10",
+                target_distance_m > max(effort.distance_m for effort in recent),
             )
         return estimates
 

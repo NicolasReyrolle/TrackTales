@@ -12,6 +12,11 @@ import pandas as pd
 from app_state import get_distance_unit, get_elevation_unit, get_temperature_unit, state
 from i18n import get_language, t
 from i18n.activity_types import activity_display_label
+from logic.workout_manager.route_heart_rate import (
+    annotate_route_with_heart_rate,
+    extract_workout_heart_rate_samples,
+    normalize_heart_rate_datetime,
+)
 from logic.workout_manager.workout_route import WorkoutRoute
 from ui.helpers import format_date_label, format_duration_label
 from units import METERS_TO_FEET, METERS_TO_MILES, celsius_to_fahrenheit
@@ -102,17 +107,7 @@ def _apply_range_filters(df: pd.DataFrame, distance_unit: str) -> pd.DataFrame:
 
 def _normalize_datetime(value: Any) -> datetime | None:
     """Return a timezone-normalized naive datetime, or ``None`` when unavailable."""
-    if value is None:
-        return None
-    try:
-        ts = pd.Timestamp(value)
-    except (TypeError, ValueError):
-        return None
-    if pd.isna(ts):
-        return None
-    if ts.tzinfo is not None:
-        ts = ts.tz_convert("UTC").tz_localize(None)
-    return ts.to_pydatetime()
+    return normalize_heart_rate_datetime(value)
 
 
 def _extract_workout_heart_rate_samples(
@@ -121,20 +116,7 @@ def _extract_workout_heart_rate_samples(
     end_date: datetime | None,
 ) -> list[tuple[datetime, float]]:
     """Return heart-rate samples whose timestamps fall within the workout bounds."""
-    if heart_rate_samples.empty or start_date is None or end_date is None:
-        return []
-    samples = heart_rate_samples[
-        (heart_rate_samples["startDate"] >= start_date)
-        & (heart_rate_samples["startDate"] <= end_date)
-    ]
-    samples = samples[samples["startDate"].notna()]
-    return list(
-        zip(
-            samples["startDate"].map(lambda ts: cast(pd.Timestamp, ts).to_pydatetime()).tolist(),
-            samples["value"].astype(float).tolist(),
-            strict=False,
-        )
-    )
+    return extract_workout_heart_rate_samples(heart_rate_samples, start_date, end_date)
 
 
 def _annotate_route_with_heart_rate(
@@ -148,37 +130,7 @@ def _annotate_route_with_heart_rate(
         return route
     if route.is_empty:
         return route
-
-    annotated_points = []
-    sample_index = 0
-    for point in route.points:
-        point_time = _normalize_datetime(point.time)
-        if point_time is None:
-            annotated_points.append(point)
-            continue
-        while (
-            sample_index + 1 < len(heart_rate_samples)
-            and heart_rate_samples[sample_index + 1][0] <= point_time
-        ):
-            sample_index += 1
-        closest_index = sample_index
-        if sample_index + 1 < len(heart_rate_samples):
-            previous_delta = abs((point_time - heart_rate_samples[sample_index][0]).total_seconds())
-            next_delta = abs((heart_rate_samples[sample_index + 1][0] - point_time).total_seconds())
-            if next_delta < previous_delta:
-                closest_index = sample_index + 1
-        heart_rate = heart_rate_samples[closest_index][1]
-        annotated_points.append(
-            point.__class__(
-                time=point.time,
-                latitude=point.latitude,
-                longitude=point.longitude,
-                altitude=point.altitude,
-                speed=point.speed,
-                heart_rate=heart_rate,
-            )
-        )
-    return WorkoutRoute(points=annotated_points)
+    return annotate_route_with_heart_rate(route, heart_rate_samples)
 
 
 def _log_malformed_route_fragment(

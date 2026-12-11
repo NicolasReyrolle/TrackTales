@@ -67,3 +67,30 @@ Use this tool to:
 - Monitor performance after algorithm changes
 - Identify optimization targets
 - Verify regression testing on performance
+
+## Evaluate Race Times
+
+`evaluate_race_times.py` compares experimental methods locally against running workouts and
+GPS segments in an Apple Health ZIP. See the [race-time evaluation README](../src/logic/README.md)
+for the methods, evidence rules, report, and important limitations. Experimental segment
+Riegel p10, Critical Speed, workout-HR-conditioned and segment-HR-conditioned candidates are
+shown alongside the other methods when their evidence is sufficient. The segment-HR candidate
+uses heart-rate samples attached to the selected GPS segment; it is unavailable when
+segment-level samples are missing and does not fall back to whole-workout average heart rate.
+
+Backtest mode prints summary metrics grouped by target-distance band, evidence source and
+comparison type. Its optional CSV is long-form, not a distance-by-method cross-table.
+Prediction mode prints the available estimates for each target distance. An interactive
+cross-table presentation is deferred to a separate issue.
+
+```powershell
+python -m tools.evaluate_race_times .\export.zip
+```
+
+The summary is printed without persisting a report. Add `--output` to explicitly write a
+private CSV containing individual workout data. To print workout and segment estimates at the last
+recorded workout, optionally supply expected **total ascent** in metres:
+
+```powershell
+python -m tools.evaluate_race_times .\export.zip --predict --expected-ascent-m 150
+```

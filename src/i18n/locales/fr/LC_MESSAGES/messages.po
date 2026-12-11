@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: TrackTales 0.1.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-11 20:33+0100\n"
+"POT-Creation-Date: 2026-12-11 22:24+0100\n"
 "PO-Revision-Date: 2026-09-09 12:01+0200\n"
 "Last-Translator: \n"
 "Language: fr\n"
@@ -66,10 +66,6 @@ msgstr "Altitude"
 
 msgid "AmericanFootball"
 msgstr "Football américain"
-
-#, python-brace-format
-msgid "Analysis date: {date}"
-msgstr "Date d'analyse : {date}"
 
 msgid "Analytics Dashboard"
 msgstr "Tableau de bord analytique"
@@ -243,16 +239,6 @@ msgstr "Curling"
 msgid "Cycling"
 msgstr "Cyclisme"
 
-msgid ""
-"D+ = 0 shows unadjusted all-evidence estimates. A positive D+ requests "
-"experimental adjusted-ascent estimates; unavailable cells do not fall "
-"back."
-msgstr ""
-"D+ = 0 affiche les estimations non ajustées fondées sur toutes les "
-"données. Un D+ positif demande des estimations ajustées selon le dénivelé"
-" positif (expérimental) ; aucune cellule indisponible ne retombe sur une "
-"estimation non ajustée."
-
 msgid "Dance"
 msgstr "Danse"
 
@@ -336,11 +322,6 @@ msgstr "Dénivelé positif"
 
 msgid "Elevation Loss"
 msgstr "Dénivelé négatif"
-
-msgid "Elevation adjustment off; showing unadjusted all-evidence estimates."
-msgstr ""
-"Ajustement du D+ désactivé ; affichage des estimations non ajustées "
-"fondées sur toutes les données."
 
 msgid "Elevation by activity"
 msgstr "Dénivelé par activité"
@@ -541,10 +522,6 @@ msgstr "Langue"
 msgid "Lap Length"
 msgstr "Longueur de bassin"
 
-#, python-brace-format
-msgid "Latest relevant effort: {date}"
-msgstr "Dernier effort pertinent : {date}"
-
 msgid "Load"
 msgstr "Charger"
 
@@ -653,13 +630,12 @@ msgid "No activity-specific data available."
 msgstr "Aucune donnée spécifique à cette activité."
 
 msgid "No adjusted estimate is available for this method and distance."
-msgstr "Aucune estimation ajustée n'est disponible pour cette méthode et cette distance."
+msgstr ""
+"Aucune estimation ajustée n'est disponible pour cette méthode et cette "
+"distance."
 
 msgid "No data"
 msgstr "Aucune donnée"
-
-msgid "No eligible GPS running effort"
-msgstr "Aucun effort de course GPS admissible"
 
 msgid "No evaluation is available."
 msgstr "Aucune évaluation disponible."

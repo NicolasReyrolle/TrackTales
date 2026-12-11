@@ -223,15 +223,15 @@ The Running tab groups Statistics, Best segments and Performance predictions. Th
 matrix shows the six segment candidates across 5 km, 10 km, half marathon and marathon. It uses
 the end of the selected global date range as an inclusive analysis cutoff, while retaining all
 eligible earlier history and its recency weighting; the range's start does not remove evidence.
-Without an end date, the analysis is anchored to the latest relevant completed GPS effort. The
-analysis date and latest relevant effort are shown so an older export is not presented as a
-real-time measure of current condition.
+Without an end date, the analysis is anchored to the latest relevant completed GPS effort;
+older exports do not reflect current condition in real time.
 
 Expected ascent (D+) defaults to zero, which displays the unadjusted `all_evidence` estimates.
 A positive D+ requests `adjusted_ascent` estimates and never falls back to unadjusted values when
-the experimental calibration is unavailable. Model and elevation extrapolations and per-cell
-unavailability are identified in the table. Changing the date range marks displayed results stale
-until recalculated. The UI converts the user's elevation unit to metres before evaluation.
+the experimental calibration is unavailable. The table shows estimated durations, with evidence,
+extrapolations and per-cell unavailability explained in tooltips. Changing the date range marks
+displayed results stale until recalculated. The UI converts the user's elevation unit to metres
+before evaluation.
 
 The candidate was explored against a small number of user-identified competitions, with only
 previously completed workouts used as evidence. In that limited comparison, the faster

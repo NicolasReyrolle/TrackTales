@@ -12,7 +12,7 @@ import pandas as pd
 from nicegui import ui
 
 from app_state import get_elevation_unit, state
-from i18n import get_language, t
+from i18n import t
 from logic.race_time_evaluator import (
     RaceEstimate,
     RaceEvaluation,
@@ -28,7 +28,7 @@ from ui.css import (
     WARNING_BADGE_CLASSES,
     WARNING_BADGE_PROPS,
 )
-from ui.helpers import format_date_label, format_duration_label
+from ui.helpers import format_duration_label
 from units import METERS_TO_FEET
 
 _logger = logging.getLogger(__name__)
@@ -176,24 +176,21 @@ def _unavailable_explanation(method: str, reason: str | None, adjusted: bool) ->
     return t("Insufficient qualifying GPS-segment evidence for this distance.")
 
 
-def _format_cell(evaluation: RaceEvaluation, method: str, adjusted: bool) -> str:
+def _format_cell(evaluation: RaceEvaluation, method: str, adjusted: bool) -> tuple[str, str]:
     estimate, reason, elevation_extrapolated = _estimate_for_cell(evaluation, method, adjusted)
     if estimate is None:
         explanation = _unavailable_explanation(method, reason, adjusted)
         details = [t("Unavailable: {reason}", reason=explanation)]
         if elevation_extrapolated:
             details.append(t("Elevation extrapolation"))
-        return " | ".join(details)
+        return "-", " | ".join(details)
 
-    details = [
-        format_duration_label(estimate.predicted_seconds),
-        t("Evidence: {count} qualifying efforts", count=str(evaluation.evidence_count)),
-    ]
+    details = [t("Evidence: {count} qualifying efforts", count=str(evaluation.evidence_count))]
     if estimate.extrapolated:
         details.append(t("Model extrapolation"))
     if elevation_extrapolated:
         details.append(t("Elevation extrapolation"))
-    return " | ".join(details)
+    return format_duration_label(estimate.predicted_seconds), " | ".join(details)
 
 
 def _build_table_rows(
@@ -204,11 +201,13 @@ def _build_table_rows(
         row = {"method": _method_label(method)}
         for distance, _ in _TARGETS:
             evaluation = evaluations.get(distance)
-            row[str(distance)] = (
+            value, tooltip = (
                 _format_cell(evaluation, method, adjusted)
                 if evaluation is not None
-                else t("Unavailable: {reason}", reason=t("No evaluation is available."))
+                else ("-", t("Unavailable: {reason}", reason=t("No evaluation is available.")))
             )
+            row[str(distance)] = value
+            row[f"{distance}_tooltip"] = tooltip
         rows.append(row)
     return rows
 
@@ -339,12 +338,6 @@ def schedule_performance_predictions_load() -> None:
     state.performance_predictions_task = asyncio.create_task(calculate_performance_predictions())
 
 
-def _format_effort_date(value: datetime | None) -> str:
-    if value is None:
-        return t("No eligible GPS running effort")
-    return format_date_label(value, get_language())
-
-
 @ui.refreshable
 def render_performance_predictions_tab() -> None:
     """Render the prediction matrix, controls, and experimental-method notes."""
@@ -374,16 +367,9 @@ def render_performance_predictions_tab() -> None:
             ui.button(t("Calculate"), on_click=calculate_performance_predictions).bind_enabled_from(
                 state, "performance_predictions_loading", backward=lambda loading: not loading
             )
-        ui.label(
-            t(
-                "D+ = 0 shows unadjusted all-evidence estimates. A positive D+ requests "
-                "experimental adjusted-ascent estimates; unavailable cells do not fall back."
-            )
-        ).classes(LABEL_MUTED_CLASSES)
-
         if state.performance_predictions_input_error:
             ui.label(state.performance_predictions_input_error).classes(LABEL_MUTED_CLASSES)
-        if state.performance_predictions_stale:
+        if state.performance_predictions_stale and not state.performance_predictions_loading:
             ui.label(
                 t(
                     "Results are out of date. Select Calculate to apply the current D+ "
@@ -414,40 +400,35 @@ def _render_prediction_results() -> None:
     applied_ascent = state.performance_predictions_applied_ascent_m or 0.0
     adjusted = applied_ascent > 0
 
-    ui.label(
-        t(
-            "Analysis date: {date}",
-            date=_format_effort_date(state.performance_predictions_analysis_date),
-        )
-    ).classes(LABEL_MUTED_CLASSES)
-    ui.label(
-        t(
-            "Latest relevant effort: {date}",
-            date=_format_effort_date(state.performance_predictions_latest_effort),
-        )
-    ).classes(LABEL_MUTED_CLASSES)
     if adjusted:
         badge = ui.badge(t("Experimental D+ adjustment enabled"))
         badge.props(WARNING_BADGE_PROPS)
         badge.classes(WARNING_BADGE_CLASSES)
-    else:
-        ui.label(t("Elevation adjustment off; showing unadjusted all-evidence estimates.")).classes(
-            LABEL_MUTED_CLASSES
-        )
 
     columns = [
-        {"name": "method", "label": t("GPS-segment method"), "field": "method", "align": "left"}
+        {"name": "method", "label": t("GPS-segment method"), "field": "method", "align": "center"}
     ]
     columns.extend(
         {
             "name": str(distance),
             "label": _target_label(distance),
             "field": str(distance),
-            "align": "left",
+            "align": "center",
         }
         for distance, _ in _TARGETS
     )
-    ui.table(columns=columns, rows=_build_table_rows(evaluations, adjusted), row_key="method")
+    table = ui.table(
+        columns=columns, rows=_build_table_rows(evaluations, adjusted), row_key="method"
+    )
+    for distance, _ in _TARGETS:
+        table.add_slot(
+            f"body-cell-{distance}",
+            '<q-td :props="props" tabindex="0" '
+            ":aria-label=\"props.value + ': ' + props.row[props.col.name + '_tooltip']\">"
+            "{{ props.value }}"
+            "<q-tooltip>{{ props.row[props.col.name + '_tooltip'] }}</q-tooltip>"
+            "</q-td>",
+        )
 
 
 def _render_methodology() -> None:

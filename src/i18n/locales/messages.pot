@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: tracktales v2026.12.4\n"
 "Report-Msgid-Bugs-To: 405928+NicolasReyrolle@users.noreply.github.com\n"
-"POT-Creation-Date: 2026-12-11 20:33+0100\n"
+"POT-Creation-Date: 2026-12-11 22:24+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -58,10 +58,6 @@ msgid "Altitude"
 msgstr ""
 
 msgid "AmericanFootball"
-msgstr ""
-
-#, python-brace-format
-msgid "Analysis date: {date}"
 msgstr ""
 
 msgid "Analytics Dashboard"
@@ -229,12 +225,6 @@ msgstr ""
 msgid "Cycling"
 msgstr ""
 
-msgid ""
-"D+ = 0 shows unadjusted all-evidence estimates. A positive D+ requests "
-"experimental adjusted-ascent estimates; unavailable cells do not fall "
-"back."
-msgstr ""
-
 msgid "Dance"
 msgstr ""
 
@@ -316,9 +306,6 @@ msgid "Elevation Gain"
 msgstr ""
 
 msgid "Elevation Loss"
-msgstr ""
-
-msgid "Elevation adjustment off; showing unadjusted all-evidence estimates."
 msgstr ""
 
 msgid "Elevation by activity"
@@ -514,10 +501,6 @@ msgstr ""
 msgid "Lap Length"
 msgstr ""
 
-#, python-brace-format
-msgid "Latest relevant effort: {date}"
-msgstr ""
-
 msgid "Load"
 msgstr ""
 
@@ -627,9 +610,6 @@ msgid "No adjusted estimate is available for this method and distance."
 msgstr ""
 
 msgid "No data"
-msgstr ""
-
-msgid "No eligible GPS running effort"
 msgstr ""
 
 msgid "No evaluation is available."

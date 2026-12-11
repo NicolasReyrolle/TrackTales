@@ -52,7 +52,17 @@ def test_prediction_matrix_has_six_methods_and_four_targets() -> None:
     rows = predictions._build_table_rows(evaluations, adjusted=False)
 
     assert len(rows) == 6
-    assert set(rows[0]) == {"method", "5000", "10000", "21097", "42195"}
+    assert set(rows[0]) == {
+        "method",
+        "5000",
+        "10000",
+        "21097",
+        "42195",
+        "5000_tooltip",
+        "10000_tooltip",
+        "21097_tooltip",
+        "42195_tooltip",
+    }
     assert [row["method"] for row in rows] == [
         "Recent pace baseline",
         "Riegel (median)",
@@ -61,7 +71,8 @@ def test_prediction_matrix_has_six_methods_and_four_targets() -> None:
         "Critical Speed",
         "Segment heart-rate-conditioned pace",
     ]
-    assert all("Evidence: 3 qualifying efforts" in row["5000"] for row in rows)
+    assert all(row["5000"] == "20 min 34 s" for row in rows)
+    assert all("Evidence: 3 qualifying efforts" in row["5000_tooltip"] for row in rows)
 
 
 def test_prediction_matrix_preserves_mixed_cell_availability() -> None:
@@ -78,10 +89,12 @@ def test_prediction_matrix_preserves_mixed_cell_availability() -> None:
     riegel_row = next(row for row in rows if row["method"] == "Riegel (median)")
     hr_row = next(row for row in rows if row["method"] == "Segment heart-rate-conditioned pace")
 
-    assert "1 min 40 s" in riegel_row["5000"]
-    assert "3 min 20 s" in riegel_row["10000"]
-    assert "Unavailable" in hr_row["5000"]
-    assert "heart-rate" in hr_row["5000"]
+    assert riegel_row["5000"] == "1 min 40 s"
+    assert riegel_row["10000"] == "3 min 20 s"
+    assert hr_row["5000"] == "-"
+    assert "heart-rate" in hr_row["5000_tooltip"]
+    assert hr_row["21097"] == "-"
+    assert "No evaluation is available" in hr_row["21097_tooltip"]
 
 
 def test_zero_ascent_uses_unadjusted_estimate_and_positive_ascent_uses_adjusted() -> None:
@@ -101,11 +114,11 @@ def test_zero_ascent_uses_unadjusted_estimate_and_positive_ascent_uses_adjusted(
     unadjusted = predictions._format_cell(evaluation, "riegel", adjusted=False)
     adjusted = predictions._format_cell(evaluation, "riegel", adjusted=True)
 
-    assert "1 min 40 s" in unadjusted
-    assert "3 min 20 s" not in unadjusted
-    assert "3 min 20 s" in adjusted
-    assert "Model extrapolation" in adjusted
-    assert "Elevation extrapolation" in adjusted
+    assert unadjusted[0] == "1 min 40 s"
+    assert adjusted[0] == "3 min 20 s"
+    assert "Model extrapolation" in adjusted[1]
+    assert "Elevation extrapolation" in adjusted[1]
+    assert "extrapolation" not in unadjusted[1].lower()
 
 
 def test_unavailable_adjustment_does_not_fall_back_to_unadjusted_estimate() -> None:
@@ -122,8 +135,61 @@ def test_unavailable_adjustment_does_not_fall_back_to_unadjusted_estimate() -> N
 
     cell = predictions._format_cell(evaluation, "riegel", adjusted=True)
 
-    assert "Unavailable" in cell
-    assert "1 min 40 s" not in cell
+    assert cell[0] == "-"
+    assert "Unavailable" in cell[1]
+    assert "1 min 40 s" not in cell[0]
+
+
+def test_prediction_results_attach_tooltips_without_extra_labels(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Each distance renders a tooltip while analysis labels stay out of the results."""
+    monkeypatch.setattr(state, "performance_predictions", {5000: _evaluation()})
+    monkeypatch.setattr(state, "performance_predictions_applied_ascent_m", 0.0)
+    with (
+        patch("ui.performance_predictions_tab.ui.table") as table,
+        patch("ui.performance_predictions_tab.ui.label") as label,
+        patch("ui.performance_predictions_tab.ui.badge") as badge,
+    ):
+        predictions._render_prediction_results()
+
+    label.assert_not_called()
+    badge.assert_not_called()
+    assert all(column["align"] == "center" for column in table.call_args.kwargs["columns"])
+    slots = table.return_value.add_slot.call_args_list
+    assert {call.args[0] for call in slots} == {
+        "body-cell-5000",
+        "body-cell-10000",
+        "body-cell-21097",
+        "body-cell-42195",
+    }
+    assert all("<q-tooltip>" in call.args[1] and "_tooltip" in call.args[1] for call in slots)
+
+
+@pytest.mark.parametrize(
+    ("stale", "loading", "show_stale"),
+    [(True, True, False), (True, False, True), (False, False, False)],
+)
+def test_stale_warning_not_shown_during_calculation(
+    monkeypatch: pytest.MonkeyPatch, stale: bool, loading: bool, show_stale: bool
+) -> None:
+    """Keep the stale warning for pending changes, but hide it during calculation."""
+    monkeypatch.setattr(state, "selected_main_tab", "running")
+    monkeypatch.setattr(state, "selected_running_tab", "performance_predictions")
+    monkeypatch.setattr(state, "performance_predictions_stale", stale)
+    monkeypatch.setattr(state, "performance_predictions_loading", loading)
+    monkeypatch.setattr(state, "performance_predictions", None)
+    monkeypatch.setattr(state, "performance_predictions_input_error", "")
+    monkeypatch.setattr(state, "performance_predictions_error", "")
+    with (
+        patch("ui.performance_predictions_tab.ui") as mocked_ui,
+        patch("ui.performance_predictions_tab._render_methodology"),
+    ):
+        predictions.render_performance_predictions_tab.func()
+
+    labels = [call.args[0] for call in mocked_ui.label.call_args_list]
+    assert any("Results are out of date." in label for label in labels) is show_stale
+    assert any("Calculating performance predictions..." in label for label in labels) is loading
 
 
 @pytest.mark.parametrize(

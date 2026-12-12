@@ -129,10 +129,10 @@ def _estimate_for_cell(
         and elevation.status == "available"
         and elevation.extrapolated
     )
-    method_reason = evaluation.unavailable_estimates.get(method)
-    if method_reason is not None:
-        return None, method_reason, elevation_extrapolated
     if not adjusted:
+        method_reason = evaluation.unavailable_estimates.get(method)
+        if method_reason is not None:
+            return None, method_reason, False
         return _unadjusted_estimate(evaluation, method)
     if evaluation.status == "insufficient" and not evaluation.estimates:
         reason = evaluation.limitations[-1] if evaluation.limitations else None

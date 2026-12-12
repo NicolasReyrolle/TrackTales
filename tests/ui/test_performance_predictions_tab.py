@@ -236,20 +236,19 @@ def test_adjusted_insufficient_evidence_is_not_misattributed_to_method(method: s
     )
 
 
-def test_prediction_results_attach_tooltips_without_extra_labels(
+def test_prediction_results_attach_tooltips(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Each distance renders a tooltip while analysis labels stay out of the results."""
+    """Each distance renders a tooltip."""
     monkeypatch.setattr(state, "performance_predictions", {5000: _evaluation()})
     monkeypatch.setattr(state, "performance_predictions_applied_ascent_m", 0.0)
     with (
         patch("ui.performance_predictions_tab.ui.table") as table,
-        patch("ui.performance_predictions_tab.ui.label") as label,
+        patch("ui.performance_predictions_tab.ui.label"),
         patch("ui.performance_predictions_tab.ui.badge") as badge,
     ):
         predictions._render_prediction_results()
 
-    label.assert_not_called()
     badge.assert_not_called()
     assert all(column["align"] == "center" for column in table.call_args.kwargs["columns"])
     slots = table.return_value.add_slot.call_args_list
@@ -260,6 +259,56 @@ def test_prediction_results_attach_tooltips_without_extra_labels(
         "body-cell-42195",
     }
     assert all("<q-tooltip>" in call.args[1] and "_tooltip" in call.args[1] for call in slots)
+
+
+def test_prediction_results_display_saved_utc_dates_and_cutoff_explanation(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(state, "performance_predictions", {5000: _evaluation()})
+    monkeypatch.setattr(state, "performance_predictions_applied_ascent_m", 0.0)
+    monkeypatch.setattr(state, "performance_predictions_analysis_date", datetime(2025, 1, 4, 4, 59))
+    monkeypatch.setattr(state, "performance_predictions_latest_effort", datetime(2024, 12, 24, 21))
+    monkeypatch.setattr(state, "date_range_text", "2026-01-01 - 2026-12-31")
+    with (
+        patch("ui.performance_predictions_tab.ui.table"),
+        patch("ui.performance_predictions_tab.ui.label") as label,
+    ):
+        predictions._render_prediction_results()
+
+    labels = [call.args[0] for call in label.call_args_list]
+    assert "Analysis cutoff (UTC): 1/4/25" in labels
+    assert "Latest relevant effort (UTC): 12/24/24" in labels
+    assert (
+        "The selected range's end sets the cutoff in export-local dates; "
+        "its start does not exclude earlier history." in labels
+    )
+
+
+def test_prediction_results_display_missing_dates(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(state, "performance_predictions", {})
+    monkeypatch.setattr(state, "performance_predictions_applied_ascent_m", 0.0)
+    monkeypatch.setattr(state, "performance_predictions_analysis_date", None)
+    monkeypatch.setattr(state, "performance_predictions_latest_effort", None)
+    with (
+        patch("ui.performance_predictions_tab.ui.table"),
+        patch("ui.performance_predictions_tab.ui.label") as label,
+    ):
+        predictions._render_prediction_results()
+
+    labels = [call.args[0] for call in label.call_args_list]
+    assert "Analysis cutoff (UTC): No data" in labels
+    assert "Latest relevant effort (UTC): No data" in labels
+
+
+def test_analysis_without_end_or_gps_efforts_uses_current_utc_time() -> None:
+    now = datetime(2025, 1, 4, 1, tzinfo=UTC)
+    with patch("ui.performance_predictions_tab.datetime") as mocked_datetime:
+        mocked_datetime.now.return_value = now
+        analysis_date, latest = predictions._analysis_context(pd.DataFrame(), None)
+
+    mocked_datetime.now.assert_called_once_with(UTC)
+    assert analysis_date == now.replace(tzinfo=None)
+    assert latest is None
 
 
 @pytest.mark.parametrize(

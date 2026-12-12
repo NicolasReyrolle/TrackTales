@@ -28,7 +28,7 @@ from ui.css import (
     WARNING_BADGE_CLASSES,
     WARNING_BADGE_PROPS,
 )
-from ui.helpers import format_duration_label
+from ui.helpers import format_date_label, format_duration_label
 from units import METERS_TO_FEET
 
 _logger = logging.getLogger(__name__)
@@ -139,7 +139,7 @@ def _analysis_context(
     ]
     if cutoff is None:
         latest = max((effort.end for effort in eligible if effort.end is not None), default=None)
-        return latest or datetime.now(), latest
+        return latest or datetime.now(UTC).replace(tzinfo=None), latest
 
     latest = max(
         (effort.end for effort in eligible if effort.end is not None and effort.end <= cutoff),
@@ -459,6 +459,27 @@ def _render_prediction_results() -> None:
     evaluations = state.performance_predictions or {}
     applied_ascent = state.performance_predictions_applied_ascent_m or 0.0
     adjusted = applied_ascent > 0
+
+    analysis_date = state.performance_predictions_analysis_date
+    latest_effort = state.performance_predictions_latest_effort
+    ui.label(
+        t(
+            "Analysis cutoff (UTC): {date}",
+            date=format_date_label(analysis_date) if analysis_date is not None else t("No data"),
+        )
+    ).classes(LABEL_MUTED_CLASSES)
+    ui.label(
+        t(
+            "Latest relevant effort (UTC): {date}",
+            date=format_date_label(latest_effort) if latest_effort is not None else t("No data"),
+        )
+    ).classes(LABEL_MUTED_CLASSES)
+    ui.label(
+        t(
+            "The selected range's end sets the cutoff in export-local dates; "
+            "its start does not exclude earlier history."
+        )
+    ).classes(LABEL_MUTED_CLASSES)
 
     if adjusted:
         badge = ui.badge(t("Experimental D+ adjustment enabled"))

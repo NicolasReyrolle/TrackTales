@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: TrackTales 0.1.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-12 10:17+0100\n"
+"POT-Creation-Date: 2026-12-12 10:21+0100\n"
 "PO-Revision-Date: 2026-09-09 12:01+0200\n"
 "Last-Translator: \n"
 "Language: fr\n"
@@ -66,6 +66,10 @@ msgstr "Altitude"
 
 msgid "AmericanFootball"
 msgstr "Football américain"
+
+#, python-brace-format
+msgid "Analysis cutoff (UTC): {date}"
+msgstr "Date limite d'analyse (UTC) : {date}"
 
 msgid "Analytics Dashboard"
 msgstr "Tableau de bord analytique"
@@ -329,7 +333,9 @@ msgstr "Dénivelé par activité"
 msgid ""
 "Elevation calibration requires more variation in ascent relative to "
 "distance."
-msgstr "La calibration du dénivelé nécessite une plus grande variation du dénivelé par rapport à la distance."
+msgstr ""
+"La calibration du dénivelé nécessite une plus grande variation du "
+"dénivelé par rapport à la distance."
 
 msgid "Elevation extrapolation"
 msgstr "Extrapolation du D+"
@@ -526,6 +532,10 @@ msgstr "Langue"
 
 msgid "Lap Length"
 msgstr "Longueur de bassin"
+
+#, python-brace-format
+msgid "Latest relevant effort (UTC): {date}"
+msgstr "Dernier effort pertinent (UTC) : {date}"
 
 msgid "Load"
 msgstr "Charger"
@@ -982,6 +992,13 @@ msgid ""
 msgstr ""
 "Le modèle expérimental du D+ ne dispose pas de données d'ascension "
 "valides suffisantes pour son calibrage."
+
+msgid ""
+"The selected range's end sets the cutoff in export-local dates; its start"
+" does not exclude earlier history."
+msgstr ""
+"La fin de la période sélectionnée fixe la limite selon les dates locales "
+"de l'export ; son début n'exclut pas les séances antérieures."
 
 msgid ""
 "This heat map shows when workouts happen. X axis is hour of day, Y axis "

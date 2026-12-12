@@ -228,7 +228,9 @@ For mixed offsets, the UTC analysis cutoff is the latest end-of-day instant amon
 the retained history. If a local end timestamp is unavailable but a UTC timestamp exists, its
 UTC date is used and a warning is logged.
 Without an end date, the analysis is anchored to the latest relevant completed GPS effort;
-older exports do not reflect current condition in real time.
+older exports do not reflect current condition in real time. The results show the saved analysis
+cutoff and latest relevant effort dates in UTC, which can differ from export-local calendar dates.
+If there is no relevant effort, its date is shown as unavailable.
 
 Expected ascent (D+) defaults to zero, which displays the unadjusted `all_evidence` estimates.
 A positive D+ requests `adjusted_ascent` estimates and never falls back to unadjusted values when

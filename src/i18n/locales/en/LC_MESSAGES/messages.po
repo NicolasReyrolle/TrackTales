@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: tracktales v2026.8.1\n"
 "Report-Msgid-Bugs-To: 405928+NicolasReyrolle@users.noreply.github.com\n"
-"POT-Creation-Date: 2026-12-12 10:17+0100\n"
+"POT-Creation-Date: 2026-12-12 10:21+0100\n"
 "PO-Revision-Date: 2026-09-09 12:03+0200\n"
 "Last-Translator: Nicolas Reyrolle "
 "<405928+NicolasReyrolle@users.noreply.github.com>\n"
@@ -65,6 +65,10 @@ msgstr "Altitude"
 
 msgid "AmericanFootball"
 msgstr "American Football"
+
+#, python-brace-format
+msgid "Analysis cutoff (UTC): {date}"
+msgstr "Analysis cutoff (UTC): {date}"
 
 msgid "Analytics Dashboard"
 msgstr "Analytics Dashboard"
@@ -320,7 +324,9 @@ msgstr "Elevation by activity"
 msgid ""
 "Elevation calibration requires more variation in ascent relative to "
 "distance."
-msgstr "Elevation calibration requires more variation in ascent relative to distance."
+msgstr ""
+"Elevation calibration requires more variation in ascent relative to "
+"distance."
 
 msgid "Elevation extrapolation"
 msgstr "Elevation extrapolation"
@@ -513,6 +519,10 @@ msgstr "Language"
 
 msgid "Lap Length"
 msgstr "Lap Length"
+
+#, python-brace-format
+msgid "Latest relevant effort (UTC): {date}"
+msgstr "Latest relevant effort (UTC): {date}"
 
 msgid "Load"
 msgstr "Load"
@@ -947,6 +957,13 @@ msgid ""
 msgstr ""
 "The experimental D+ model lacks sufficient valid ascent calibration "
 "evidence."
+
+msgid ""
+"The selected range's end sets the cutoff in export-local dates; its start"
+" does not exclude earlier history."
+msgstr ""
+"The selected range's end sets the cutoff in export-local dates; its start"
+" does not exclude earlier history."
 
 msgid ""
 "This heat map shows when workouts happen. X axis is hour of day, Y axis "

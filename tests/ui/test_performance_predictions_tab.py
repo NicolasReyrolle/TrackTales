@@ -141,6 +141,101 @@ def test_unavailable_adjustment_does_not_fall_back_to_unadjusted_estimate() -> N
     assert "1 min 40 s" not in cell[0]
 
 
+@pytest.mark.parametrize(
+    ("reason", "explanation"),
+    [
+        (
+            "At least 20 completed workouts with known ascent are required.",
+            "The experimental D+ model lacks sufficient valid ascent calibration evidence.",
+        ),
+        (
+            "insufficient distance evidence",
+            "The D+ adjustment is outside the range supported by the evidence.",
+        ),
+        (
+            "Distance and ascent do not vary independently enough for calibration.",
+            "Elevation calibration requires more variation in ascent relative to distance.",
+        ),
+        (
+            "The fitted elevation effect is non-positive or invalid.",
+            "The D+ calibration produced an invalid result.",
+        ),
+        ("unexpected calibration failure", "The experimental D+ calibration is unavailable."),
+    ],
+)
+def test_method_tooltips_explain_unavailable_elevation_calibration(
+    reason: str, explanation: str
+) -> None:
+    methods = ("critical_speed", "segment_heart_rate")
+    evaluation = _evaluation(
+        estimates={method: RaceEstimate(100.0, method) for method in methods},
+        elevation=ElevationEvaluation(
+            status="unavailable",
+            reason=reason,
+            expected_ascent_m=150.0,
+            evidence_count=3,
+        ),
+    )
+
+    rows = predictions._build_table_rows({5000: evaluation}, adjusted=True)
+
+    for row in (rows[4], rows[5]):
+        assert row["5000"] == "-"
+        assert row["5000_tooltip"] == f"Unavailable: {explanation}"
+
+
+@pytest.mark.parametrize("method", ["critical_speed", "segment_heart_rate"])
+def test_missing_adjusted_method_estimate_does_not_claim_missing_unadjusted_evidence(
+    method: str,
+) -> None:
+    evaluation = _evaluation(
+        estimates={method: RaceEstimate(100.0, method)},
+        elevation=ElevationEvaluation(
+            status="available",
+            reason="",
+            expected_ascent_m=150.0,
+            evidence_count=20,
+        ),
+    )
+
+    cell = predictions._format_cell(evaluation, method, adjusted=True)
+
+    assert cell == (
+        "-",
+        "Unavailable: No adjusted estimate is available for this method and distance.",
+    )
+
+
+@pytest.mark.parametrize(
+    ("method", "expected"),
+    [
+        ("critical_speed", "Requires enough distinct GPS-segment distances"),
+        ("segment_heart_rate", "Requires valid heart-rate observations"),
+    ],
+)
+def test_unadjusted_method_failures_keep_method_specific_explanations(
+    method: str, expected: str
+) -> None:
+    evaluation = _evaluation(unavailable={method: "insufficient method evidence"})
+
+    assert expected in predictions._format_cell(evaluation, method, adjusted=False)[1]
+
+
+@pytest.mark.parametrize("method", ["critical_speed", "segment_heart_rate"])
+def test_adjusted_insufficient_evidence_is_not_misattributed_to_method(method: str) -> None:
+    evaluation = RaceEvaluation(
+        status="insufficient",
+        evidence_count=0,
+        estimates={},
+        limitations=("insufficient distance evidence",),
+    )
+
+    assert predictions._format_cell(evaluation, method, adjusted=True) == (
+        "-",
+        "Unavailable: Insufficient qualifying GPS-segment evidence for this distance.",
+    )
+
+
 def test_prediction_results_attach_tooltips_without_extra_labels(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

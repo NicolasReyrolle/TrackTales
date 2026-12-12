@@ -158,7 +158,7 @@ def _unadjusted_estimate(
 
 def _estimate_for_cell(
     evaluation: RaceEvaluation, method: str, adjusted: bool
-) -> tuple[RaceEstimate | None, str | None, bool]:
+) -> tuple[RaceEstimate | None, str | None, bool, bool]:
     elevation = evaluation.elevation
     elevation_extrapolated = (
         adjusted
@@ -169,23 +169,49 @@ def _estimate_for_cell(
     if not adjusted:
         method_reason = evaluation.unavailable_estimates.get(method)
         if method_reason is not None:
-            return None, method_reason, False
-        return _unadjusted_estimate(evaluation, method)
+            return None, method_reason, False, False
+        return (*_unadjusted_estimate(evaluation, method), False)
     if evaluation.status == "insufficient" and not evaluation.estimates:
         reason = evaluation.limitations[-1] if evaluation.limitations else None
-        return None, reason, elevation_extrapolated
+        return None, reason, elevation_extrapolated, False
 
     if elevation is None or elevation.status != "available":
         reason = elevation.reason if elevation is not None else "Elevation adjustment unavailable."
-        return None, reason, False
+        return None, reason, False, True
     estimate = elevation.adjusted_estimates.get(method)
     if estimate is None:
-        return None, "No adjusted estimate is available for this method.", elevation_extrapolated
-    return estimate, None, elevation_extrapolated
+        return (
+            None,
+            "No adjusted estimate is available for this method.",
+            elevation_extrapolated,
+            False,
+        )
+    return estimate, None, elevation_extrapolated, False
+
+
+def _elevation_unavailable_explanation(reason: str | None) -> str:
+    reason_text = (reason or "").lower()
+    if "variation" in reason_text or "vary independently" in reason_text:
+        return t("Elevation calibration requires more variation in ascent relative to distance.")
+    if "non-positive" in reason_text or "invalid" in reason_text:
+        return t("The D+ calibration produced an invalid result.")
+    if "insufficient distance" in reason_text or "extrapolation" in reason_text:
+        return t("The D+ adjustment is outside the range supported by the evidence.")
+    if "no comparable candidate" in reason_text:
+        return t("No adjusted estimate is available for this method and distance.")
+    if any(word in reason_text for word in ("known ascent", "insufficient", "effort", "weights")):
+        return t("The experimental D+ model lacks sufficient valid ascent calibration evidence.")
+    return t("The experimental D+ calibration is unavailable.")
 
 
 def _unavailable_explanation(method: str, reason: str | None, adjusted: bool) -> str:
     reason_text = (reason or "").lower()
+    if adjusted:
+        if "no adjusted estimate" in reason_text:
+            return t("No adjusted estimate is available for this method and distance.")
+        if "extrapolation" in reason_text:
+            return t("The available distance evidence exceeds this method's extrapolation limit.")
+        return t("Insufficient qualifying GPS-segment evidence for this distance.")
     if method == "segment_heart_rate":
         return t(
             "Requires valid heart-rate observations on GPS segments; "
@@ -196,27 +222,21 @@ def _unavailable_explanation(method: str, reason: str | None, adjusted: bool) ->
             "Requires enough distinct GPS-segment distances and workouts "
             "within its extrapolation limit."
         )
-    if adjusted:
-        if (
-            "qualifying" in reason_text
-            or "effort" in reason_text
-            or "distance evidence" in reason_text
-        ):
-            return t("Insufficient qualifying GPS-segment evidence for this distance.")
-        if "extrapolation" in reason_text or "distance" in reason_text:
-            return t("The D+ adjustment is outside the range supported by the evidence.")
-        if "no adjusted estimate" in reason_text:
-            return t("No adjusted estimate is available for this method and distance.")
-        return t("The experimental D+ model lacks sufficient valid ascent calibration evidence.")
     if "extrapolation" in reason_text or "distance" in reason_text:
         return t("The available distance evidence exceeds this method's extrapolation limit.")
     return t("Insufficient qualifying GPS-segment evidence for this distance.")
 
 
 def _format_cell(evaluation: RaceEvaluation, method: str, adjusted: bool) -> tuple[str, str]:
-    estimate, reason, elevation_extrapolated = _estimate_for_cell(evaluation, method, adjusted)
+    estimate, reason, elevation_extrapolated, elevation_unavailable = _estimate_for_cell(
+        evaluation, method, adjusted
+    )
     if estimate is None:
-        explanation = _unavailable_explanation(method, reason, adjusted)
+        explanation = (
+            _elevation_unavailable_explanation(reason)
+            if elevation_unavailable
+            else _unavailable_explanation(method, reason, adjusted)
+        )
         details = [t("Unavailable: {reason}", reason=explanation)]
         if elevation_extrapolated:
             details.append(t("Elevation extrapolation"))

@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: tracktales v2026.8.1\n"
 "Report-Msgid-Bugs-To: 405928+NicolasReyrolle@users.noreply.github.com\n"
-"POT-Creation-Date: 2026-12-11 23:10+0100\n"
+"POT-Creation-Date: 2026-12-12 10:17+0100\n"
 "PO-Revision-Date: 2026-09-09 12:03+0200\n"
 "Last-Translator: Nicolas Reyrolle "
 "<405928+NicolasReyrolle@users.noreply.github.com>\n"
@@ -316,6 +316,11 @@ msgstr "Elevation Loss"
 
 msgid "Elevation by activity"
 msgstr "Elevation by activity"
+
+msgid ""
+"Elevation calibration requires more variation in ascent relative to "
+"distance."
+msgstr "Elevation calibration requires more variation in ascent relative to distance."
 
 msgid "Elevation extrapolation"
 msgstr "Elevation extrapolation"
@@ -927,8 +932,14 @@ msgstr ""
 msgid "The D+ adjustment is outside the range supported by the evidence."
 msgstr "The D+ adjustment is outside the range supported by the evidence."
 
+msgid "The D+ calibration produced an invalid result."
+msgstr "The D+ calibration produced an invalid result."
+
 msgid "The available distance evidence exceeds this method's extrapolation limit."
 msgstr "The available distance evidence exceeds this method's extrapolation limit."
+
+msgid "The experimental D+ calibration is unavailable."
+msgstr "The experimental D+ calibration is unavailable."
 
 msgid ""
 "The experimental D+ model lacks sufficient valid ascent calibration "

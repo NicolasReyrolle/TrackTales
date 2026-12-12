@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: TrackTales 0.1.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-11 23:10+0100\n"
+"POT-Creation-Date: 2026-12-12 10:17+0100\n"
 "PO-Revision-Date: 2026-09-09 12:01+0200\n"
 "Last-Translator: \n"
 "Language: fr\n"
@@ -325,6 +325,11 @@ msgstr "Dénivelé négatif"
 
 msgid "Elevation by activity"
 msgstr "Dénivelé par activité"
+
+msgid ""
+"Elevation calibration requires more variation in ascent relative to "
+"distance."
+msgstr "La calibration du dénivelé nécessite une plus grande variation du dénivelé par rapport à la distance."
 
 msgid "Elevation extrapolation"
 msgstr "Extrapolation du D+"
@@ -960,10 +965,16 @@ msgstr ""
 msgid "The D+ adjustment is outside the range supported by the evidence."
 msgstr "L'ajustement du D+ dépasse la plage étayée par les données."
 
+msgid "The D+ calibration produced an invalid result."
+msgstr "La calibration du D+ a produit un résultat invalide."
+
 msgid "The available distance evidence exceeds this method's extrapolation limit."
 msgstr ""
 "Les données de distance disponibles dépassent la limite d'extrapolation "
 "de cette méthode."
+
+msgid "The experimental D+ calibration is unavailable."
+msgstr "La calibration expérimentale du D+ est indisponible."
 
 msgid ""
 "The experimental D+ model lacks sufficient valid ascent calibration "

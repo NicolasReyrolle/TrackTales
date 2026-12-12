@@ -235,7 +235,8 @@ A positive D+ requests `adjusted_ascent` estimates and never falls back to unadj
 the experimental calibration is unavailable. The table shows estimated durations, with evidence,
 extrapolations and per-cell unavailability explained in tooltips. Changing the date range marks
 displayed results stale until recalculated. The UI converts the user's elevation unit to metres
-before evaluation.
+before evaluation. When elevation calibration is unavailable, the affected method tooltips
+explain the calibration failure rather than attributing it to the method's own evidence.
 
 The candidate was explored against a small number of user-identified competitions, with only
 previously completed workouts used as evidence. In that limited comparison, the faster

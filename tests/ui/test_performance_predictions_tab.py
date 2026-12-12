@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 import pandas as pd
 import pytest
@@ -160,6 +160,10 @@ def test_unavailable_adjustment_does_not_fall_back_to_unadjusted_estimate() -> N
             "The fitted elevation effect is non-positive or invalid.",
             "The D+ calibration produced an invalid result.",
         ),
+        (
+            "No comparable candidate estimates.",
+            "No adjusted estimate is available for this method and distance.",
+        ),
         ("unexpected calibration failure", "The experimental D+ calibration is unavailable."),
     ],
 )
@@ -234,6 +238,40 @@ def test_adjusted_insufficient_evidence_is_not_misattributed_to_method(method: s
         "-",
         "Unavailable: Insufficient qualifying GPS-segment evidence for this distance.",
     )
+
+
+@pytest.mark.parametrize("adjusted", [False, True])
+def test_extrapolation_failure_explains_distance_limit(adjusted: bool) -> None:
+    evaluation = RaceEvaluation(
+        status="insufficient",
+        evidence_count=1,
+        estimates={},
+        limitations=("extrapolation limit exceeded",),
+    )
+
+    value, tooltip = predictions._format_cell(evaluation, "riegel", adjusted=adjusted)
+
+    assert value == "-"
+    assert "distance evidence exceeds" in tooltip
+
+
+def test_unavailable_adjusted_estimate_keeps_elevation_extrapolation_warning() -> None:
+    evaluation = _evaluation(
+        estimates={"riegel": RaceEstimate(100.0, "riegel")},
+        elevation=ElevationEvaluation(
+            status="available",
+            reason="",
+            expected_ascent_m=150.0,
+            evidence_count=20,
+            extrapolated=True,
+        ),
+    )
+
+    value, tooltip = predictions._format_cell(evaluation, "riegel", adjusted=True)
+
+    assert value == "-"
+    assert "No adjusted estimate" in tooltip
+    assert "Elevation extrapolation" in tooltip
 
 
 def test_prediction_results_attach_tooltips(
@@ -482,6 +520,21 @@ def test_missing_local_end_uses_utc_date_with_warning(caplog: pytest.LogCaptureF
     assert "Using UTC dates for 1 workouts" in caplog.text
 
 
+def test_aware_utc_fallback_uses_utc_calendar_date(caplog: pytest.LogCaptureFixture) -> None:
+    workout = _offset_workout("2025-01-04T00:30:00+01:00")
+    workout["endDate"] = None
+    workout["endDateUtc"] = datetime.fromisoformat("2025-01-04T00:30:00+01:00")
+
+    evaluations, cutoff, latest = predictions._evaluate_predictions(
+        pd.DataFrame([workout]), datetime(2025, 1, 3), 0.0, pd.DataFrame()
+    )
+
+    assert evaluations[5000].evidence_count == 1
+    assert cutoff == datetime(2025, 1, 3, 23, 59, 59, 999999)
+    assert latest == datetime(2025, 1, 3, 23, 30)
+    assert "Using UTC dates for 1 workouts" in caplog.text
+
+
 def test_missing_date_cutoff_still_anchors_on_latest_gps_effort() -> None:
     workouts = pd.DataFrame(
         [
@@ -516,6 +569,181 @@ def test_invalid_ascent_input_marks_results_stale_with_feedback(
     assert state.performance_predictions_stale is True
     assert state.performance_predictions_loading is False
     assert state.performance_predictions_generation == 1
+
+
+def test_valid_ascent_clears_previous_error_and_marks_results_stale(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(state, "performance_predictions_expected_ascent_m", None)
+    monkeypatch.setattr(state, "performance_predictions_input_error", "previous error")
+    monkeypatch.setattr(state, "performance_predictions_generation", 0)
+    monkeypatch.setattr(state, "performance_predictions_loading", False)
+    monkeypatch.setattr(state, "performance_predictions_stale", False)
+    monkeypatch.setattr(state, "performance_predictions_task", None)
+
+    with (
+        patch("ui.performance_predictions_tab.get_elevation_unit", return_value="ft"),
+        patch("ui.performance_predictions_tab.render_performance_predictions_tab.refresh"),
+    ):
+        predictions._on_ascent_change(SimpleNamespace(value=100))
+
+    assert state.performance_predictions_expected_ascent_m == pytest.approx(30.48)
+    assert state.performance_predictions_input_error == ""
+    assert state.performance_predictions_stale
+    assert state.performance_predictions_generation == 1
+
+
+@pytest.mark.asyncio
+async def test_calculation_does_not_run_without_loaded_file(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(state, "file_loaded", False)
+    with patch("ui.performance_predictions_tab.asyncio.to_thread", new=AsyncMock()) as worker:
+        await predictions.calculate_performance_predictions()
+
+    worker.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("invalidate_during_load", [False, True])
+async def test_initial_prediction_load_is_deduplicated_and_clears_task(
+    monkeypatch: pytest.MonkeyPatch, invalidate_during_load: bool
+) -> None:
+    monkeypatch.setattr(state, "file_loaded", True)
+    monkeypatch.setattr(state, "workouts", WorkoutManager(pd.DataFrame()))
+    monkeypatch.setattr(state, "records_by_type", RecordsByType(data={}))
+    monkeypatch.setattr(state, "date_range_text", "")
+    monkeypatch.setattr(state, "performance_predictions_loaded", False)
+    monkeypatch.setattr(state, "performance_predictions_stale", False)
+    monkeypatch.setattr(state, "performance_predictions_loading", False)
+    monkeypatch.setattr(state, "performance_predictions_task", None)
+    monkeypatch.setattr(state, "performance_predictions_expected_ascent_m", 0.0)
+    monkeypatch.setattr(state, "performance_predictions_generation", 0)
+    monkeypatch.setattr(state, "performance_predictions", None)
+    monkeypatch.setattr(state, "performance_predictions_error", "")
+    monkeypatch.setattr(state, "performance_predictions_input_error", "")
+    monkeypatch.setattr(state, "performance_predictions_applied_ascent_m", None)
+    monkeypatch.setattr(state, "performance_predictions_analysis_date", None)
+    monkeypatch.setattr(state, "performance_predictions_latest_effort", None)
+    started, release = asyncio.Event(), asyncio.Event()
+    result = {5000: _evaluation()}
+    analysis_date = datetime(2025, 1, 1)
+
+    async def evaluate(*_args: object) -> tuple[dict[int, RaceEvaluation], datetime, None]:
+        started.set()
+        await release.wait()
+        return result, analysis_date, None
+
+    with (
+        patch(
+            "ui.performance_predictions_tab.asyncio.to_thread", new=AsyncMock(side_effect=evaluate)
+        ),
+        patch("ui.performance_predictions_tab.render_performance_predictions_tab.refresh"),
+    ):
+        predictions.schedule_performance_predictions_load()
+        task = state.performance_predictions_task
+        assert task is not None
+        predictions.schedule_performance_predictions_load()
+        assert state.performance_predictions_task is task
+        await started.wait()
+        assert state.performance_predictions_loading
+        if invalidate_during_load:
+            predictions.invalidate_performance_predictions()
+        release.set()
+        await task
+
+    if invalidate_during_load:
+        assert state.performance_predictions is None
+        assert state.performance_predictions_stale
+        assert not state.performance_predictions_loaded
+    else:
+        assert state.performance_predictions == result
+        assert state.performance_predictions_analysis_date == analysis_date
+        assert state.performance_predictions_loaded
+        assert not state.performance_predictions_stale
+    assert not state.performance_predictions_loading
+    assert state.performance_predictions_task is None
+
+
+def test_reset_predictions_clears_results_and_invalidates_active_generation(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    initial_values: dict[str, object] = {
+        "performance_predictions_generation": 2,
+        "performance_predictions": {5000: _evaluation()},
+        "performance_predictions_loaded": True,
+        "performance_predictions_loading": True,
+        "performance_predictions_stale": True,
+        "performance_predictions_error": "old error",
+        "performance_predictions_input_error": "old input error",
+        "performance_predictions_expected_ascent_m": 42.0,
+        "performance_predictions_applied_ascent_m": 42.0,
+        "performance_predictions_analysis_date": datetime(2025, 1, 1),
+        "performance_predictions_latest_effort": datetime(2024, 12, 31),
+        "performance_predictions_task": object(),
+    }
+    for name, value in initial_values.items():
+        monkeypatch.setattr(state, name, value)
+
+    predictions.reset_performance_predictions()
+
+    assert state.performance_predictions_generation == 3
+    assert state.performance_predictions is None
+    assert not state.performance_predictions_loaded
+    assert not state.performance_predictions_loading
+    assert not state.performance_predictions_stale
+    assert state.performance_predictions_error == ""
+    assert state.performance_predictions_input_error == ""
+    assert state.performance_predictions_expected_ascent_m == 0.0
+    assert state.performance_predictions_applied_ascent_m is None
+    assert state.performance_predictions_analysis_date is None
+    assert state.performance_predictions_latest_effort is None
+    assert state.performance_predictions_task is None
+
+
+@pytest.mark.parametrize(
+    ("main_tab", "running_tab"),
+    [("summary", "performance_predictions"), ("running", "statistics")],
+)
+def test_prediction_tab_is_not_rendered_when_inactive(
+    monkeypatch: pytest.MonkeyPatch, main_tab: str, running_tab: str
+) -> None:
+    monkeypatch.setattr(state, "selected_main_tab", main_tab)
+    monkeypatch.setattr(state, "selected_running_tab", running_tab)
+    with patch("ui.performance_predictions_tab.ui") as ui:
+        predictions.render_performance_predictions_tab.func()
+
+    ui.column.assert_not_called()
+
+
+def test_render_prediction_tab_shows_results_errors_and_method_notes(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(state, "selected_main_tab", "running")
+    monkeypatch.setattr(state, "selected_running_tab", "performance_predictions")
+    monkeypatch.setattr(state, "file_loaded", True)
+    monkeypatch.setattr(state, "performance_predictions", {5000: _evaluation()})
+    monkeypatch.setattr(state, "performance_predictions_expected_ascent_m", None)
+    monkeypatch.setattr(state, "performance_predictions_applied_ascent_m", 100.0)
+    monkeypatch.setattr(state, "performance_predictions_analysis_date", datetime(2025, 1, 1))
+    monkeypatch.setattr(state, "performance_predictions_latest_effort", None)
+    monkeypatch.setattr(state, "performance_predictions_input_error", "Invalid input")
+    monkeypatch.setattr(state, "performance_predictions_error", "Calculation failed")
+    monkeypatch.setattr(state, "performance_predictions_stale", False)
+    monkeypatch.setattr(state, "performance_predictions_loading", False)
+
+    with patch("ui.performance_predictions_tab.ui") as ui:
+        predictions.render_performance_predictions_tab.func()
+
+    labels = [call.args[0] for call in ui.label.call_args_list]
+    assert "Invalid input" in labels
+    assert "Calculation failed" in labels
+    assert any("Only completed running workouts" in label for label in labels)
+    assert any("Older exports do not measure current condition" in label for label in labels)
+    assert ui.number.call_args.kwargs["value"] is None
+    ui.badge.assert_called_once_with("Experimental D+ adjustment enabled")
+    ui.table.assert_called_once()
+    ui.expansion.assert_called_once_with("Methods, evidence, and limitations", icon="info")
 
 
 def test_stale_predictions_are_not_reloaded_automatically(monkeypatch: pytest.MonkeyPatch) -> None:

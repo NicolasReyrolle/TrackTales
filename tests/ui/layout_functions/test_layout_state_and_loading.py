@@ -442,6 +442,7 @@ def test_refresh_data_schedules_load_for_selected_tab(monkeypatch: pytest.Monkey
         patch("ui.layout.render_distance_range_selector.refresh"),
         patch("ui.layout.render_duration_range_selector.refresh"),
         patch("ui.layout.render_workout_table.refresh"),
+        patch("ui.layout.render_performance_predictions_tab.refresh") as predictions_refresh,
         patch("ui.layout.schedule_best_segments_load") as best_mock,
         patch("ui.layout.schedule_health_data_load") as health_mock,
     ):
@@ -472,6 +473,48 @@ def test_refresh_data_schedules_load_for_selected_tab(monkeypatch: pytest.Monkey
         layout.refresh_data()
         best_mock.assert_called_once()
         health_mock.assert_not_called()
+
+        best_mock.reset_mock()
+        monkeypatch.setattr(state, "selected_running_tab", "performance_predictions")
+        layout.refresh_data()
+        predictions_refresh.assert_called_once()
+        best_mock.assert_not_called()
+        health_mock.assert_not_called()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("selected_main", "selected_running", "requested", "refresh_expected"),
+    [
+        ("running", "statistics", "running", True),
+        ("running", "best_segments", "running", False),
+        ("summary", "statistics", "running", False),
+    ],
+)
+async def test_deferred_tab_refresh_only_updates_active_running_statistics(
+    monkeypatch: pytest.MonkeyPatch,
+    selected_main: str,
+    selected_running: str,
+    requested: str,
+    refresh_expected: bool,
+) -> None:
+    monkeypatch.setattr(state, "selected_main_tab", selected_main)
+    monkeypatch.setattr(state, "selected_running_tab", selected_running)
+    with patch("ui.layout.render_running_tab.refresh") as refresh:
+        await layout._refresh_selected_tab_content(requested)
+
+    assert refresh.call_count == int(refresh_expected)
+
+
+def test_date_range_change_refreshes_views_and_invalidates_predictions() -> None:
+    with (
+        patch("ui.layout.refresh_data") as refresh,
+        patch("ui.layout.invalidate_performance_predictions") as invalidate,
+    ):
+        layout._handle_date_range_change()
+
+    refresh.assert_called_once_with()
+    invalidate.assert_called_once_with()
 
 
 def test_render_left_drawer_renders_export_actions() -> None:
@@ -530,13 +573,19 @@ async def test_load_file_guards(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.mark.asyncio
-async def test_load_file_success(monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize("predictions_selected", [False, True])
+async def test_load_file_success(
+    monkeypatch: pytest.MonkeyPatch, predictions_selected: bool
+) -> None:
     """Successful parsing updates the data and reports progress."""
     monkeypatch.setattr(state, "input_file", SimpleNamespace(value="C:/export.zip"), raising=False)
     monkeypatch.setattr(state, "loading", False)
     monkeypatch.setattr(state, "loading_status", "")
     monkeypatch.setattr(state, "file_loaded", False)
-    monkeypatch.setattr(state, "selected_main_tab", "summary")
+    monkeypatch.setattr(
+        state, "selected_main_tab", "running" if predictions_selected else "summary"
+    )
+    monkeypatch.setattr(state, "selected_running_tab", "performance_predictions")
     monkeypatch.setattr(state, "activity_options", list(state.activity_options))
     monkeypatch.setattr(state, "workouts", state.workouts)
     monkeypatch.setattr(state, "records_by_type", state.records_by_type)
@@ -555,6 +604,7 @@ async def test_load_file_success(monkeypatch: pytest.MonkeyPatch) -> None:
         patch("ui.layout.render_activity_select.refresh") as activity_refresh,
         patch("ui.layout.render_date_range_selector.refresh") as date_refresh,
         patch("ui.layout.reset_performance_predictions") as reset_predictions,
+        patch("ui.layout.schedule_performance_predictions_load") as schedule_predictions,
         patch("ui.layout.refresh_data") as refresh_data_mock,
         patch("ui.layout.ui.notify") as notify_mock,
     ):
@@ -568,6 +618,7 @@ async def test_load_file_success(monkeypatch: pytest.MonkeyPatch) -> None:
     date_refresh.assert_called_once()
     reset_predictions.assert_called_once()
     refresh_data_mock.assert_called_once()
+    assert schedule_predictions.call_count == int(predictions_selected)
     notify_mock.assert_called_once_with("File parsed successfully.")
     assert state.loading is False
     assert state.loading_status == ""

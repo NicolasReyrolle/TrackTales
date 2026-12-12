@@ -223,6 +223,10 @@ The Running tab groups Statistics, Best segments and Performance predictions. Th
 matrix shows the six segment candidates across 5 km, 10 km, half marathon and marathon. It uses
 the end of the selected global date range as an inclusive analysis cutoff, while retaining all
 eligible earlier history and its recency weighting; the range's start does not remove evidence.
+Each workout's end date is compared in its own exported local offset before UTC evaluation.
+For mixed offsets, the UTC analysis cutoff is the latest end-of-day instant among offsets in
+the retained history. If a local end timestamp is unavailable but a UTC timestamp exists, its
+UTC date is used and a warning is logged.
 Without an end date, the analysis is anchored to the latest relevant completed GPS effort;
 older exports do not reflect current condition in real time.
 

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from datetime import datetime, time, timedelta
+from datetime import UTC, datetime, time, timedelta
 from math import isfinite
 from typing import Any
 
@@ -85,8 +85,48 @@ def _validate_ascent_meters(value: float | None) -> float:
     return value
 
 
+def _local_end_datetime(value: object) -> datetime | None:
+    if isinstance(value, datetime) and not pd.isna(value):
+        return value
+    if isinstance(value, str):
+        try:
+            return datetime.fromisoformat(value)
+        except ValueError:
+            return None
+    return None
+
+
+def _workouts_until_local_date(
+    workouts: pd.DataFrame, selected_end: datetime
+) -> tuple[pd.DataFrame, datetime]:
+    local_cutoff = datetime.combine(selected_end.date() + timedelta(days=1), time.min) - timedelta(
+        microseconds=1
+    )
+    included: list[int] = []
+    utc_cutoffs: list[datetime] = []
+    utc_fallbacks = 0
+    for position, row in enumerate(workouts.itertuples(index=False)):
+        end = _local_end_datetime(getattr(row, "endDate", None))
+        if end is None:
+            end = _local_end_datetime(getattr(row, "endDateUtc", None))
+            if end is not None:
+                if end.tzinfo is not None:
+                    end = end.astimezone(UTC).replace(tzinfo=None)
+                utc_fallbacks += 1
+        if end is None:
+            included.append(position)
+        elif end.date() <= selected_end.date():
+            included.append(position)
+            utc_cutoffs.append(local_cutoff - (end.utcoffset() or timedelta()))
+    if utc_fallbacks:
+        _logger.warning(
+            "Using UTC dates for %d workouts without a valid local end timestamp.", utc_fallbacks
+        )
+    return workouts.iloc[included], max(utc_cutoffs, default=local_cutoff)
+
+
 def _analysis_context(
-    workouts: pd.DataFrame, selected_end: datetime | None
+    workouts: pd.DataFrame, cutoff: datetime | None
 ) -> tuple[datetime, datetime | None]:
     minimum_coverage = RaceTimeEvaluator().gps_min_coverage
     # Keep the full export as evidence; the selected range's start is not a prediction cutoff.
@@ -97,13 +137,10 @@ def _analysis_context(
         and effort.start <= effort.end
         and effort.gps_coverage >= minimum_coverage
     ]
-    if selected_end is None:
+    if cutoff is None:
         latest = max((effort.end for effort in eligible if effort.end is not None), default=None)
         return latest or datetime.now(), latest
 
-    cutoff = datetime.combine(selected_end.date() + timedelta(days=1), time.min) - timedelta(
-        microseconds=1
-    )
     latest = max(
         (effort.end for effort in eligible if effort.end is not None and effort.end <= cutoff),
         default=None,
@@ -257,7 +294,10 @@ def _evaluate_predictions(
     expected_ascent_m: float,
     heart_rate_samples: pd.DataFrame,
 ) -> tuple[dict[int, RaceEvaluation], datetime, datetime | None]:
-    analysis_date, latest_effort = _analysis_context(workouts, selected_end)
+    cutoff = None
+    if selected_end is not None:
+        workouts, cutoff = _workouts_until_local_date(workouts, selected_end)
+    analysis_date, latest_effort = _analysis_context(workouts, cutoff)
     evaluations = evaluate_segment_predictions(
         workouts,
         analysis_date,

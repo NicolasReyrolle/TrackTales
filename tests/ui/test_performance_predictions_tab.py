@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import asyncio
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -14,6 +14,7 @@ from app_state import state
 from logic.race_time_evaluator import ElevationEvaluation, RaceEstimate, RaceEvaluation
 from logic.records_by_type import RecordsByType
 from logic.workout_manager import WorkoutManager
+from logic.workout_manager.workout_route import RoutePoint, WorkoutRoute
 from ui import performance_predictions_tab as predictions
 
 
@@ -249,6 +250,108 @@ def test_date_cutoff_keeps_full_history_and_includes_the_end_date(
     analysis_date = evaluate.call_args.args[1]
     assert len(submitted_workouts) == 2
     assert analysis_date == datetime(2025, 1, 3, 23, 59, 59, 999999)
+
+
+def _offset_workout(local_end: str) -> dict[str, object]:
+    end = datetime.fromisoformat(local_end)
+    start = end - timedelta(seconds=1000)
+    return {
+        "activityType": "Running",
+        "startDate": start.replace(tzinfo=None),
+        "endDate": local_end,
+        "startDateUtc": start.astimezone(UTC).replace(tzinfo=None),
+        "endDateUtc": end.astimezone(UTC).replace(tzinfo=None),
+        "distance": 4000.0,
+        "duration": 1000.0,
+        "route": WorkoutRoute(
+            [RoutePoint(start + timedelta(seconds=i), 0, 0, speed=4) for i in range(0, 1001, 10)]
+        ),
+    }
+
+
+@pytest.mark.parametrize("offset", ["-0500", "+0100"])
+def test_date_cutoff_uses_export_local_workout_end_dates(offset: str) -> None:
+    """Include the selected local day, and exclude workouts ending on the following day."""
+    workouts = pd.DataFrame(
+        [
+            _offset_workout(f"2025-01-03 20:00:00 {offset}"),
+            _offset_workout(f"2025-01-04 00:30:00 {offset}"),
+        ]
+    )
+
+    evaluations, _, latest = predictions._evaluate_predictions(
+        workouts, datetime(2025, 1, 3), 0.0, pd.DataFrame()
+    )
+
+    assert evaluations[5000].evidence_count == 1
+    assert latest == datetime.fromisoformat(f"2025-01-03T20:00:00{offset}").astimezone(UTC).replace(
+        tzinfo=None
+    )
+
+
+def test_date_cutoff_handles_mixed_offsets_without_future_evidence() -> None:
+    """A later local date can have an earlier UTC time than an included workout."""
+    workouts = pd.DataFrame(
+        [
+            _offset_workout("2025-01-03T20:00:00-05:00"),
+            _offset_workout("2025-01-04T00:30:00+01:00"),
+        ]
+    )
+
+    evaluations, _, latest = predictions._evaluate_predictions(
+        workouts, datetime(2025, 1, 3), 0.0, pd.DataFrame()
+    )
+
+    assert evaluations[5000].evidence_count == 1
+    assert latest == datetime(2025, 1, 4, 1)
+
+
+def test_date_cutoff_includes_local_day_boundaries_and_earlier_history() -> None:
+    workouts = pd.DataFrame(
+        [
+            _offset_workout("2024-01-01T12:00:00+01:00"),
+            _offset_workout("2025-01-03T00:00:00+01:00"),
+            _offset_workout("2025-01-03T23:59:59-05:00"),
+            _offset_workout("2025-01-04T00:00:00+01:00"),
+        ]
+    )
+
+    evaluations, cutoff, latest = predictions._evaluate_predictions(
+        workouts, datetime(2025, 1, 3), 0.0, pd.DataFrame()
+    )
+
+    assert evaluations[5000].evidence_count == 3
+    assert cutoff == datetime(2025, 1, 4, 4, 59, 59, 999999)
+    assert latest == datetime(2025, 1, 4, 4, 59, 59)
+
+
+def test_missing_local_end_uses_utc_date_with_warning(caplog: pytest.LogCaptureFixture) -> None:
+    workout = _offset_workout("2025-01-04T00:30:00+01:00")
+    workout["endDate"] = "invalid"
+
+    evaluations, _, latest = predictions._evaluate_predictions(
+        pd.DataFrame([workout]), datetime(2025, 1, 3), 0.0, pd.DataFrame()
+    )
+
+    assert evaluations[5000].evidence_count == 1
+    assert latest == datetime(2025, 1, 3, 23, 30)
+    assert "Using UTC dates for 1 workouts" in caplog.text
+
+
+def test_missing_date_cutoff_still_anchors_on_latest_gps_effort() -> None:
+    workouts = pd.DataFrame(
+        [
+            _offset_workout("2025-01-03T20:00:00-05:00"),
+            _offset_workout("2025-01-04T02:30:00+01:00"),
+        ]
+    )
+
+    evaluations, cutoff, latest = predictions._evaluate_predictions(
+        workouts, None, 0.0, pd.DataFrame()
+    )
+
+    assert evaluations[5000].evidence_count == 2
+    assert cutoff == latest == datetime(2025, 1, 4, 1, 30)
 
 
 def test_invalid_ascent_input_marks_results_stale_with_feedback(

@@ -11,6 +11,7 @@ import pandas as pd
 import pytest
 
 from app_state import state
+from i18n.core import _load_po_translation
 from logic.race_time_evaluator import ElevationEvaluation, RaceEstimate, RaceEvaluation
 from logic.records_by_type import RecordsByType
 from logic.workout_manager import WorkoutManager
@@ -386,10 +387,12 @@ def test_expected_ascent_converts_user_unit_to_metres(
     assert predictions._convert_display_ascent_to_meters(value, unit) == pytest.approx(expected)
 
 
-@pytest.mark.parametrize("value", [-1, float("nan"), float("inf"), None, "invalid", True])
+@pytest.mark.parametrize(
+    "value", [-1, 1.5, "1.5", "1e2", float("nan"), float("inf"), None, "invalid", True]
+)
 def test_expected_ascent_rejects_invalid_values(value: object) -> None:
-    """Negative, non-finite, and non-numeric D+ values are rejected."""
-    with pytest.raises(ValueError, match="finite non-negative"):
+    """Only non-negative whole-number D+ values are accepted."""
+    with pytest.raises(ValueError, match="non-negative integer"):
         predictions._convert_display_ascent_to_meters(value, "m")
 
 
@@ -561,14 +564,19 @@ def test_invalid_ascent_input_marks_results_stale_with_feedback(
     monkeypatch.setattr(state, "performance_predictions_loading", True)
     monkeypatch.setattr(state, "performance_predictions_stale", False)
 
-    with patch("ui.performance_predictions_tab.render_performance_predictions_tab.refresh"):
+    with (
+        patch("ui.performance_predictions_tab.render_performance_predictions_tab.refresh") as full,
+        patch("ui.performance_predictions_tab._render_prediction_feedback.refresh") as feedback,
+    ):
         predictions._on_ascent_change(SimpleNamespace(value=-5))
 
     assert state.performance_predictions_expected_ascent_m is None
-    assert "finite non-negative" in state.performance_predictions_input_error
+    assert "non-negative integer" in state.performance_predictions_input_error
     assert state.performance_predictions_stale is True
     assert state.performance_predictions_loading is False
     assert state.performance_predictions_generation == 1
+    full.assert_not_called()
+    feedback.assert_called_once_with()
 
 
 def test_valid_ascent_clears_previous_error_and_marks_results_stale(
@@ -583,7 +591,8 @@ def test_valid_ascent_clears_previous_error_and_marks_results_stale(
 
     with (
         patch("ui.performance_predictions_tab.get_elevation_unit", return_value="ft"),
-        patch("ui.performance_predictions_tab.render_performance_predictions_tab.refresh"),
+        patch("ui.performance_predictions_tab.render_performance_predictions_tab.refresh") as full,
+        patch("ui.performance_predictions_tab._render_prediction_feedback.refresh") as feedback,
     ):
         predictions._on_ascent_change(SimpleNamespace(value=100))
 
@@ -591,6 +600,91 @@ def test_valid_ascent_clears_previous_error_and_marks_results_stale(
     assert state.performance_predictions_input_error == ""
     assert state.performance_predictions_stale
     assert state.performance_predictions_generation == 1
+    full.assert_not_called()
+    feedback.assert_called_once_with()
+
+
+@pytest.mark.parametrize(("unit", "display"), [("m", 100), ("ft", 328)])
+def test_ascent_input_shows_integer_value_and_unit(
+    monkeypatch: pytest.MonkeyPatch, unit: str, display: int
+) -> None:
+    monkeypatch.setattr(state, "selected_main_tab", "running")
+    monkeypatch.setattr(state, "selected_running_tab", "performance_predictions")
+    monkeypatch.setattr(state, "performance_predictions_expected_ascent_m", 100.0)
+    with (
+        patch("ui.performance_predictions_tab.get_elevation_unit", return_value=unit),
+        patch("ui.performance_predictions_tab.ui") as ui,
+        patch("ui.performance_predictions_tab._render_prediction_feedback"),
+        patch("ui.performance_predictions_tab._render_methodology"),
+    ):
+        predictions.render_performance_predictions_tab.func()
+
+    assert ui.number.call_args.kwargs["value"] == display
+    assert ui.number.call_args.kwargs["suffix"] == unit
+    assert ui.number.call_args.kwargs["min"] == 0
+    assert ui.number.call_args.kwargs["precision"] == 0
+
+
+def test_input_error_is_translated_at_render_time(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(
+        state,
+        "performance_predictions_input_error",
+        "Expected ascent must be a non-negative integer.",
+    )
+    monkeypatch.setattr(state, "performance_predictions_stale", False)
+    monkeypatch.setattr(state, "performance_predictions_loading", False)
+    monkeypatch.setattr(state, "performance_predictions_error", "")
+    monkeypatch.setattr(state, "performance_predictions", None)
+    with (
+        patch("i18n.core.get_language", return_value="fr"),
+        patch("i18n.core._get_translation", return_value=_load_po_translation("fr")),
+        patch("ui.performance_predictions_tab.ui") as ui,
+    ):
+        predictions._render_prediction_feedback.func()
+
+    labels = [call.args[0] for call in ui.label.call_args_list]
+    assert "Le D+ attendu doit être un entier positif ou nul." in labels
+
+
+@pytest.mark.asyncio
+async def test_calculation_uses_the_integer_displayed_after_unit_conversion(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(state, "file_loaded", True)
+    monkeypatch.setattr(state, "workouts", WorkoutManager(pd.DataFrame()))
+    monkeypatch.setattr(state, "records_by_type", RecordsByType(data={}))
+    monkeypatch.setattr(state, "date_range_text", "")
+    monkeypatch.setattr(state, "performance_predictions_expected_ascent_m", 100.0)
+    for name in (
+        "performance_predictions_generation",
+        "performance_predictions_loading",
+        "performance_predictions_stale",
+        "performance_predictions_error",
+        "performance_predictions_input_error",
+        "performance_predictions",
+        "performance_predictions_loaded",
+        "performance_predictions_applied_ascent_m",
+        "performance_predictions_analysis_date",
+        "performance_predictions_latest_effort",
+        "performance_predictions_task",
+    ):
+        monkeypatch.setattr(state, name, getattr(state, name))
+    with (
+        patch("ui.performance_predictions_tab.get_elevation_unit", return_value="ft"),
+        patch(
+            "ui.performance_predictions_tab.asyncio.to_thread",
+            new=AsyncMock(return_value=({}, datetime(2025, 1, 1), None)),
+        ) as worker,
+        patch("ui.performance_predictions_tab.render_performance_predictions_tab.refresh"),
+    ):
+        await predictions.calculate_performance_predictions()
+
+    await_args = worker.await_args
+    assert await_args is not None
+    assert await_args.args[3] == pytest.approx(328 / predictions.METERS_TO_FEET)
+    assert state.performance_predictions_applied_ascent_m == pytest.approx(
+        328 / predictions.METERS_TO_FEET
+    )
 
 
 @pytest.mark.asyncio
@@ -736,7 +830,7 @@ def test_render_prediction_tab_shows_results_errors_and_method_notes(
         predictions.render_performance_predictions_tab.func()
 
     labels = [call.args[0] for call in ui.label.call_args_list]
-    assert "Invalid input" in labels
+    assert "Expected ascent must be a non-negative integer." in labels
     assert "Calculation failed" in labels
     assert any("Only completed running workouts" in label for label in labels)
     assert any("Older exports do not measure current condition" in label for label in labels)

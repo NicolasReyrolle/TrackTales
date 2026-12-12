@@ -65,6 +65,9 @@ INPUT_MEDIUM_CLASSES = "w-50"
 #: Small-width input (e.g. activity-type select).
 INPUT_SMALL_CLASSES = "w-40"
 
+#: Request a numeric keyboard for the non-negative integer ascent input.
+ASCENT_INTEGER_INPUT_PROPS = "inputmode=numeric"
+
 #: Row containing a date range input and its popup picker.
 DATE_ROW_CLASSES = "items-center gap-2"
 

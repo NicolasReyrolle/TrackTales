@@ -232,7 +232,9 @@ older exports do not reflect current condition in real time. The results show th
 cutoff and latest relevant effort dates in UTC, which can differ from export-local calendar dates.
 If there is no relevant effort, its date is shown as unavailable.
 
-Expected ascent (D+) defaults to zero, which displays the unadjusted `all_evidence` estimates.
+Expected ascent (D+) is entered as a non-negative integer in the displayed elevation unit. When
+units change, the displayed value is rounded and subsequent calculations use that integer. It
+defaults to zero, which displays the unadjusted `all_evidence` estimates.
 A positive D+ requests `adjusted_ascent` estimates and never falls back to unadjusted values when
 the experimental calibration is unavailable. The table shows estimated durations, with evidence,
 extrapolations and per-cell unavailability explained in tooltips. Changing the date range marks

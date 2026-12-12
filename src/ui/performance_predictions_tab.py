@@ -21,6 +21,7 @@ from logic.race_time_evaluator import (
 )
 from logic.race_time_segments import evaluate_segment_predictions
 from ui.css import (
+    ASCENT_INTEGER_INPUT_PROPS,
     LABEL_MUTED_CLASSES,
     LABEL_SECTION_CLASSES,
     PERFORMANCE_PREDICTIONS_COLUMN_CLASSES,
@@ -33,7 +34,7 @@ from units import METERS_TO_FEET
 
 _logger = logging.getLogger(__name__)
 
-_INVALID_ASCENT_ERROR = "Expected ascent must be a finite non-negative value."
+_INVALID_ASCENT_ERROR = "Expected ascent must be a non-negative integer."
 _PREDICTION_METHODS = (
     "recent_pace_baseline",
     "riegel",
@@ -70,11 +71,13 @@ def _target_label(distance_m: int) -> str:
 def _convert_display_ascent_to_meters(value: object, unit: str) -> float:
     if isinstance(value, bool) or not isinstance(value, (str, int, float)):
         raise ValueError(_INVALID_ASCENT_ERROR)
+    if isinstance(value, str) and (not value.isascii() or not value.isdecimal()):
+        raise ValueError(_INVALID_ASCENT_ERROR)
     try:
         numeric_value = float(value)
-    except (TypeError, ValueError) as error:
+    except (OverflowError, ValueError) as error:
         raise ValueError(_INVALID_ASCENT_ERROR) from error
-    if not isfinite(numeric_value) or numeric_value < 0:
+    if not isfinite(numeric_value) or numeric_value < 0 or not numeric_value.is_integer():
         raise ValueError(_INVALID_ASCENT_ERROR)
     return numeric_value / METERS_TO_FEET if unit == "ft" else numeric_value
 
@@ -277,9 +280,7 @@ def _on_ascent_change(event: Any) -> None:
         state.performance_predictions_input_error = ""
     except ValueError:
         state.performance_predictions_expected_ascent_m = None
-        state.performance_predictions_input_error = t(
-            "Expected ascent must be a finite non-negative number."
-        )
+        state.performance_predictions_input_error = _INVALID_ASCENT_ERROR
     invalidate_performance_predictions()
 
 
@@ -289,7 +290,7 @@ def invalidate_performance_predictions() -> None:
     state.performance_predictions_loading = False
     state.performance_predictions_stale = True
     state.performance_predictions_task = None
-    render_performance_predictions_tab.refresh()
+    _render_prediction_feedback.refresh()
 
 
 def reset_performance_predictions() -> None:
@@ -332,10 +333,13 @@ async def calculate_performance_predictions() -> None:
     if not state.file_loaded:
         return
     try:
-        expected_ascent_m = _validate_ascent_meters(state.performance_predictions_expected_ascent_m)
+        _validate_ascent_meters(state.performance_predictions_expected_ascent_m)
+        expected_ascent_m = _convert_display_ascent_to_meters(
+            _display_ascent_value(), get_elevation_unit()
+        )
     except ValueError:
-        message = t("Expected ascent must be a finite non-negative number.")
-        state.performance_predictions_input_error = message
+        message = t("Expected ascent must be a non-negative integer.")
+        state.performance_predictions_input_error = _INVALID_ASCENT_ERROR
         ui.notify(message, type="negative")
         render_performance_predictions_tab.refresh()
         return
@@ -417,42 +421,67 @@ def render_performance_predictions_tab() -> None:
         ).classes(LABEL_MUTED_CLASSES)
 
         with ui.row().classes(ROW_LOADING_CLASSES):
-            ui.number(
-                label=f"{t('Expected total positive elevation gain (D+)')} "
-                f"({get_elevation_unit()})",
+            number = ui.number(
+                label=t("Expected total positive elevation gain (D+)"),
                 value=_display_ascent_value(),
                 on_change=_on_ascent_change,
+                min=0,
+                precision=0,
                 step=1,
-            ).bind_enabled_from(state, "file_loaded")
+                suffix=get_elevation_unit(),
+            ).props(ASCENT_INTEGER_INPUT_PROPS)
+            number.on(
+                "beforeinput",
+                js_handler=(
+                    "(event) => { if (event.inputType.startsWith('insert') && "
+                    "event.data !== null && !/^[0-9]+$/.test(event.data)) event.preventDefault(); }"
+                ),
+            )
+            number.on(
+                "paste",
+                js_handler=(
+                    "(event) => { if (!/^[0-9]+$/.test(event.clipboardData.getData('text'))) "
+                    "event.preventDefault(); }"
+                ),
+            )
+            number.on(
+                "drop",
+                js_handler=(
+                    "(event) => { if (!/^[0-9]+$/.test(event.dataTransfer.getData('text'))) "
+                    "event.preventDefault(); }"
+                ),
+            )
+            number.bind_enabled_from(state, "file_loaded")
             ui.button(t("Calculate"), on_click=calculate_performance_predictions).bind_enabled_from(
                 state, "performance_predictions_loading", backward=lambda loading: not loading
             )
-        if state.performance_predictions_input_error:
-            ui.label(state.performance_predictions_input_error).classes(LABEL_MUTED_CLASSES)
-        if state.performance_predictions_stale and not state.performance_predictions_loading:
-            ui.label(
-                t(
-                    "Results are out of date. Select Calculate to apply the current D+ "
-                    "and date range."
-                )
-            ).classes(LABEL_MUTED_CLASSES)
-        if state.performance_predictions_loading:
-            with ui.row().classes(ROW_LOADING_CLASSES):
-                ui.spinner(size="lg")
-                ui.label(t("Calculating performance predictions..."))
-        if state.performance_predictions_error:
-            ui.label(state.performance_predictions_error).classes(LABEL_MUTED_CLASSES)
-
-        if state.performance_predictions is not None:
-            _render_prediction_results()
+        _render_prediction_feedback()
         _render_methodology()
 
 
-def _display_ascent_value() -> float | None:
+@ui.refreshable
+def _render_prediction_feedback() -> None:
+    if state.performance_predictions_input_error:
+        ui.label(t("Expected ascent must be a non-negative integer.")).classes(LABEL_MUTED_CLASSES)
+    if state.performance_predictions_stale and not state.performance_predictions_loading:
+        ui.label(
+            t("Results are out of date. Select Calculate to apply the current D+ and date range.")
+        ).classes(LABEL_MUTED_CLASSES)
+    if state.performance_predictions_loading:
+        with ui.row().classes(ROW_LOADING_CLASSES):
+            ui.spinner(size="lg")
+            ui.label(t("Calculating performance predictions..."))
+    if state.performance_predictions_error:
+        ui.label(state.performance_predictions_error).classes(LABEL_MUTED_CLASSES)
+    if state.performance_predictions is not None:
+        _render_prediction_results()
+
+
+def _display_ascent_value() -> int | None:
     value = state.performance_predictions_expected_ascent_m
     if value is None:
         return None
-    return value * METERS_TO_FEET if get_elevation_unit() == "ft" else value
+    return round(value * METERS_TO_FEET if get_elevation_unit() == "ft" else value)
 
 
 def _render_prediction_results() -> None:

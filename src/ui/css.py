@@ -23,6 +23,9 @@ ROW_FULL_ITEMS_CLASSES = "w-full items-center"
 #: Full-width row with children centred both axes and a horizontal gap.
 ROW_CENTERED_CLASSES = "w-full justify-center gap-4"
 
+#: Full-width prediction column with centred content, text and consistent spacing.
+PERFORMANCE_PREDICTIONS_COLUMN_CLASSES = "w-full gap-4 items-center text-center"
+
 #: Full-width row for warning badges; wraps on narrow screens.
 ROW_WARNING_CLASSES = "w-full items-center justify-center gap-2 flex-wrap"
 

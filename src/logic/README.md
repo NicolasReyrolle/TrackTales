@@ -211,13 +211,34 @@ the report. `all_evidence`, `known_ascent`, and `adjusted_ascent` identify the c
 rows from different evidence sources must not be pooled as independent target workouts.
 
 The provisional candidate remains **segment-based Riegel at the weighted 10th percentile**.
-The next development steps will focus on **GPS-segment methods with the experimental ascent
-correction**. The six segment candidates to compare are recent pace baseline, median Riegel,
-Riegel p10, VDOT, Critical Speed and segment-HR-conditioned pace; linear pace is not estimable
-from the fixed-length segment evidence. Where available, the unadjusted and ascent-adjusted
-estimates should remain distinguishable. This is a direction for further evaluation and
-presentation, not a validation or release decision. Riegel p10 remains an intentionally fast
-scenario, not an established best estimate. No numeric release threshold is imposed.
+The six segment candidates presented by the Running > Performance predictions tab are recent
+pace baseline, median Riegel, Riegel p10, VDOT-style, Critical Speed and segment-HR-conditioned
+pace; linear pace is not estimable from the fixed-length segment evidence. This presentation is
+not a validation or release decision. Riegel p10 remains an intentionally fast scenario, not an
+established best estimate. No numeric release threshold is imposed.
+
+## Performance predictions tab
+
+The Running tab groups Statistics, Best segments and Performance predictions. The prediction
+matrix shows the six segment candidates across 5 km, 10 km, half marathon and marathon. It uses
+the end of the selected global date range as an inclusive analysis cutoff, while retaining all
+eligible earlier history and its recency weighting; the range's start does not remove evidence.
+Each workout's end date is compared in its own exported local offset before UTC evaluation.
+For mixed offsets, the UTC analysis cutoff is the latest end-of-day instant among offsets in
+the retained history. If a local end timestamp is unavailable but a UTC timestamp exists, its
+UTC date is used and a warning is logged.
+Without an end date, the analysis is anchored to the latest relevant completed GPS effort;
+older exports do not reflect current condition in real time. The results show the saved analysis
+cutoff and latest relevant effort dates in UTC, which can differ from export-local calendar dates.
+If there is no relevant effort, its date is shown as unavailable.
+
+Expected ascent (D+) defaults to zero, which displays the unadjusted `all_evidence` estimates.
+A positive D+ requests `adjusted_ascent` estimates and never falls back to unadjusted values when
+the experimental calibration is unavailable. The table shows estimated durations, with evidence,
+extrapolations and per-cell unavailability explained in tooltips. Changing the date range marks
+displayed results stale until recalculated. The UI converts the user's elevation unit to metres
+before evaluation. When elevation calibration is unavailable, the affected method tooltips
+explain the calibration failure rather than attributing it to the method's own evidence.
 
 The candidate was explored against a small number of user-identified competitions, with only
 previously completed workouts used as evidence. In that limited comparison, the faster

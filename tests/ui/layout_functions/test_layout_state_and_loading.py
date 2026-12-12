@@ -13,7 +13,7 @@ import pandas as pd
 import pytest
 
 from app_state import state
-from ui import layout
+from ui import layout, summary_tab
 
 from ._helpers import (
     DummyComponent,
@@ -34,76 +34,70 @@ class _FakeTask:
         self.callbacks.append(callback)
 
 
-def test_schedule_best_segments_load_sets_and_clears_task() -> None:
+def test_schedule_best_segments_load_sets_and_clears_task(monkeypatch: pytest.MonkeyPatch) -> None:
     """Scheduling best segments should keep a task ref and clear it on completion."""
-    original_task = state.best_segments_task
+    monkeypatch.setattr(state, "best_segments_task", state.best_segments_task)
     fake_task = _FakeTask()
 
     def _fake_create_task(coro: Any) -> _FakeTask:
         coro.close()
         return fake_task
 
-    try:
-        with patch("ui.layout.asyncio.create_task", side_effect=_fake_create_task):
-            layout.schedule_best_segments_load(force=True)
+    with patch("ui.layout.asyncio.create_task", side_effect=_fake_create_task):
+        layout.schedule_best_segments_load(force=True)
 
-        assert state.best_segments_task is fake_task
-        assert len(fake_task.callbacks) == 1
+    assert state.best_segments_task is fake_task
+    assert len(fake_task.callbacks) == 1
 
-        fake_task.callbacks[0](fake_task)
-        assert state.best_segments_task is None
-    finally:
-        state.best_segments_task = original_task
+    fake_task.callbacks[0](fake_task)
+    assert state.best_segments_task is None
 
 
-def test_schedule_health_data_load_sets_and_clears_task() -> None:
+def test_schedule_health_data_load_sets_and_clears_task(monkeypatch: pytest.MonkeyPatch) -> None:
     """Scheduling health data should keep a task ref and clear it on completion."""
-    original_task = state.health_data_task
+    monkeypatch.setattr(state, "health_data_task", state.health_data_task)
     fake_task = _FakeTask()
 
     def _fake_create_task(coro: Any) -> _FakeTask:
         coro.close()
         return fake_task
 
-    try:
-        with patch("ui.layout.asyncio.create_task", side_effect=_fake_create_task):
-            layout.schedule_health_data_load(force=True)
+    with patch("ui.layout.asyncio.create_task", side_effect=_fake_create_task):
+        layout.schedule_health_data_load(force=True)
 
-        assert state.health_data_task is fake_task
-        assert len(fake_task.callbacks) == 1
+    assert state.health_data_task is fake_task
+    assert len(fake_task.callbacks) == 1
 
-        fake_task.callbacks[0](fake_task)
-        assert state.health_data_task is None
-    finally:
-        state.health_data_task = original_task
+    fake_task.callbacks[0](fake_task)
+    assert state.health_data_task is None
 
 
-def test_schedule_selected_tab_refresh_sets_and_clears_task() -> None:
+def test_schedule_selected_tab_refresh_sets_and_clears_task(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     """Scheduling tab refresh should keep a task ref and clear it on completion."""
-    original_task = state.tab_refresh_task
+    monkeypatch.setattr(state, "tab_refresh_task", state.tab_refresh_task)
     fake_task = _FakeTask()
 
     def _fake_create_task(coro: Any) -> _FakeTask:
         coro.close()
         return fake_task
 
-    try:
-        with patch("ui.layout.asyncio.create_task", side_effect=_fake_create_task):
-            layout.schedule_selected_tab_refresh("running")
+    with patch("ui.layout.asyncio.create_task", side_effect=_fake_create_task):
+        layout.schedule_selected_tab_refresh("running")
 
-        assert state.tab_refresh_task is fake_task
-        assert len(fake_task.callbacks) == 1
+    assert state.tab_refresh_task is fake_task
+    assert len(fake_task.callbacks) == 1
 
-        fake_task.callbacks[0](fake_task)
-        assert state.tab_refresh_task is None
-    finally:
-        state.tab_refresh_task = original_task
+    fake_task.callbacks[0](fake_task)
+    assert state.tab_refresh_task is None
 
 
 @pytest.mark.asyncio
-async def test_schedule_selected_tab_refresh_cancels_previous_task() -> None:
+async def test_schedule_selected_tab_refresh_cancels_previous_task(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     """Scheduling a new tab refresh should cancel any previous pending refresh task."""
-    original_task = state.tab_refresh_task
     previous_task = asyncio.create_task(asyncio.sleep(60))
     fake_task = _FakeTask()
 
@@ -111,23 +105,19 @@ async def test_schedule_selected_tab_refresh_cancels_previous_task() -> None:
         coro.close()
         return fake_task
 
-    try:
-        state.tab_refresh_task = previous_task
-        with patch("ui.layout.asyncio.create_task", side_effect=_fake_create_task):
-            layout.schedule_selected_tab_refresh("health_data")
-        with contextlib.suppress(asyncio.CancelledError):
-            await previous_task
-        assert previous_task.cancelled() is True
-        assert state.tab_refresh_task is fake_task
-    finally:
-        state.tab_refresh_task = original_task
+    monkeypatch.setattr(state, "tab_refresh_task", previous_task)
+    with patch("ui.layout.asyncio.create_task", side_effect=_fake_create_task):
+        layout.schedule_selected_tab_refresh("health_data")
+    with contextlib.suppress(asyncio.CancelledError):
+        await previous_task
+    assert previous_task.cancelled() is True
+    assert state.tab_refresh_task is fake_task
 
 
-def test_build_health_data_graphs_handles_empty_cp_evolution() -> None:
+def test_build_health_data_graphs_handles_empty_cp_evolution(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     """Health graph builders should emit correct data; CP/W' empty when evolution frame is empty."""
-    original_records = state.records_by_type
-    original_workouts = state.workouts
-
     records_mock = MagicMock()
     records_mock.resting_heart_rate_stats.return_value = pd.DataFrame(
         {"period": [pd.Period("2025-01", freq="M")], "avg": [60.0]}
@@ -145,146 +135,108 @@ def test_build_health_data_graphs_handles_empty_cp_evolution() -> None:
         columns=["period", "critical_power_w", "w_prime_kj"]
     )
 
-    try:
-        state.records_by_type = records_mock
-        state.workouts = workouts_mock
+    monkeypatch.setattr(state, "records_by_type", records_mock)
+    monkeypatch.setattr(state, "workouts", workouts_mock)
 
-        fast_graphs = layout._build_fast_health_graphs()
-        assert fast_graphs["heart_rate"] == {"2025-01": 60.0}
-        assert fast_graphs["body_mass"] == {"2025-01": 70.5}
-        assert fast_graphs["vo2_max"] == {"2025-01": 50.1}
+    fast_graphs = layout._build_fast_health_graphs()
+    assert fast_graphs["heart_rate"] == {"2025-01": 60.0}
+    assert fast_graphs["body_mass"] == {"2025-01": 70.5}
+    assert fast_graphs["vo2_max"] == {"2025-01": 50.1}
 
-        cp_graphs = layout._build_cp_graphs()
-        assert not cp_graphs["critical_power"]
-        assert not cp_graphs["w_prime"]
-    finally:
-        state.records_by_type = original_records
-        state.workouts = original_workouts
+    cp_graphs = layout._build_cp_graphs()
+    assert not cp_graphs["critical_power"]
+    assert not cp_graphs["w_prime"]
 
 
 @pytest.mark.asyncio
-async def test_load_health_data_success_and_exception_paths() -> None:
+async def test_load_health_data_success_and_exception_paths(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     """load_health_data should set flags on success and recover cleanly on exception."""
-    original_loading = state.health_data_loading
-    original_loaded = state.health_data_loaded
-    original_file_loaded = state.file_loaded
-    original_graphs = state.health_data_graphs
-    original_selected_tab = state.selected_main_tab
+    monkeypatch.setattr(state, "health_data_loading", False)
+    monkeypatch.setattr(state, "health_data_loaded", False)
+    monkeypatch.setattr(state, "health_data_cp_loading", state.health_data_cp_loading)
+    monkeypatch.setattr(state, "file_loaded", True)
+    monkeypatch.setattr(state, "health_data_graphs", {})
+    monkeypatch.setattr(state, "selected_main_tab", "running")
 
-    try:
-        state.health_data_loading = False
-        state.health_data_loaded = False
-        state.file_loaded = True
-        state.health_data_graphs = {}
-        state.selected_main_tab = "running"
+    with (
+        patch("ui.layout.render_health_data_tab.refresh") as refresh_mock,
+        patch("ui.layout.render_running_health_graphs.refresh") as running_refresh_mock,
+        patch("ui.layout.asyncio.to_thread", new=AsyncMock(return_value={"heart_rate": {}})),
+    ):
+        await layout.load_health_data(force=True)
 
-        with (
-            patch("ui.layout.render_health_data_tab.refresh") as refresh_mock,
-            patch("ui.layout.render_running_health_graphs.refresh") as running_refresh_mock,
-            patch("ui.layout.asyncio.to_thread", new=AsyncMock(return_value={"heart_rate": {}})),
-        ):
-            await layout.load_health_data(force=True)
+    assert state.health_data_loaded is True
+    assert state.health_data_loading is False
+    assert refresh_mock.call_count == 3
+    assert running_refresh_mock.call_count == 3
 
-        assert state.health_data_loaded is True
-        assert state.health_data_loading is False
-        assert refresh_mock.call_count == 3
-        assert running_refresh_mock.call_count == 3
+    monkeypatch.setattr(state, "health_data_loaded", False)
+    with (
+        patch("ui.layout.render_health_data_tab.refresh") as refresh_mock,
+        patch("ui.layout.render_running_health_graphs.refresh") as running_refresh_mock,
+        patch("ui.layout._logger.exception") as exception_mock,
+        patch(
+            "ui.layout.asyncio.to_thread",
+            new=AsyncMock(side_effect=RuntimeError("boom")),
+        ),
+    ):
+        await layout.load_health_data(force=True)
 
-        state.health_data_loaded = False
-        with (
-            patch("ui.layout.render_health_data_tab.refresh") as refresh_mock,
-            patch("ui.layout.render_running_health_graphs.refresh") as running_refresh_mock,
-            patch("ui.layout._logger.exception") as exception_mock,
-            patch(
-                "ui.layout.asyncio.to_thread",
-                new=AsyncMock(side_effect=RuntimeError("boom")),
-            ),
-        ):
-            await layout.load_health_data(force=True)
-
-        exception_mock.assert_called_once()
-        assert state.health_data_loaded is False
-        assert state.health_data_loading is False
-        assert refresh_mock.call_count == 2
-        assert running_refresh_mock.call_count == 2
-    finally:
-        state.health_data_loading = original_loading
-        state.health_data_loaded = original_loaded
-        state.file_loaded = original_file_loaded
-        state.health_data_graphs = original_graphs
-        state.selected_main_tab = original_selected_tab
+    exception_mock.assert_called_once()
+    assert state.health_data_loaded is False
+    assert state.health_data_loading is False
+    assert refresh_mock.call_count == 2
+    assert running_refresh_mock.call_count == 2
 
 
 @pytest.mark.asyncio
-async def test_load_health_data_early_return_guards() -> None:
+async def test_load_health_data_early_return_guards(monkeypatch: pytest.MonkeyPatch) -> None:
     """load_health_data should return early for loading/loaded/not-file-loaded guards."""
-    original_loading = state.health_data_loading
-    original_loaded = state.health_data_loaded
-    original_file_loaded = state.file_loaded
+    with patch("ui.layout.render_health_data_tab.refresh") as refresh_mock:
+        monkeypatch.setattr(state, "health_data_loading", True)
+        monkeypatch.setattr(state, "health_data_loaded", False)
+        monkeypatch.setattr(state, "file_loaded", True)
+        await layout.load_health_data(force=True)
+        refresh_mock.assert_not_called()
 
-    try:
-        with patch("ui.layout.render_health_data_tab.refresh") as refresh_mock:
-            state.health_data_loading = True
-            state.health_data_loaded = False
-            state.file_loaded = True
-            await layout.load_health_data(force=True)
-            refresh_mock.assert_not_called()
+        monkeypatch.setattr(state, "health_data_loading", False)
+        monkeypatch.setattr(state, "health_data_loaded", True)
+        await layout.load_health_data(force=False)
+        refresh_mock.assert_not_called()
 
-            state.health_data_loading = False
-            state.health_data_loaded = True
-            state.file_loaded = True
-            await layout.load_health_data(force=False)
-            refresh_mock.assert_not_called()
-
-            state.health_data_loading = False
-            state.health_data_loaded = False
-            state.file_loaded = False
-            await layout.load_health_data(force=True)
-            refresh_mock.assert_not_called()
-    finally:
-        state.health_data_loading = original_loading
-        state.health_data_loaded = original_loaded
-        state.file_loaded = original_file_loaded
+        monkeypatch.setattr(state, "health_data_loaded", False)
+        monkeypatch.setattr(state, "file_loaded", False)
+        await layout.load_health_data(force=True)
+        refresh_mock.assert_not_called()
 
 
 @pytest.mark.asyncio
-async def test_load_health_data_does_not_refresh_running_when_tab_not_selected() -> None:
+async def test_load_health_data_does_not_refresh_running_when_tab_not_selected(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     """load_health_data should avoid running-tab refresh work when tab is inactive."""
-    original_loading = state.health_data_loading
-    original_loaded = state.health_data_loaded
-    original_file_loaded = state.file_loaded
-    original_graphs = state.health_data_graphs
-    original_selected_tab = state.selected_main_tab
+    monkeypatch.setattr(state, "health_data_loading", False)
+    monkeypatch.setattr(state, "health_data_loaded", False)
+    monkeypatch.setattr(state, "health_data_cp_loading", state.health_data_cp_loading)
+    monkeypatch.setattr(state, "file_loaded", True)
+    monkeypatch.setattr(state, "health_data_graphs", {})
+    monkeypatch.setattr(state, "selected_main_tab", "summary")
 
-    try:
-        state.health_data_loading = False
-        state.health_data_loaded = False
-        state.file_loaded = True
-        state.health_data_graphs = {}
-        state.selected_main_tab = "summary"
-
-        with (
-            patch("ui.layout.render_health_data_tab.refresh"),
-            patch("ui.layout.render_running_health_graphs.refresh") as running_refresh_mock,
-            patch("ui.layout.asyncio.to_thread", new=AsyncMock(return_value={"heart_rate": {}})),
-        ):
-            await layout.load_health_data(force=True)
-        running_refresh_mock.assert_not_called()
-    finally:
-        state.health_data_loading = original_loading
-        state.health_data_loaded = original_loaded
-        state.file_loaded = original_file_loaded
-        state.health_data_graphs = original_graphs
-        state.selected_main_tab = original_selected_tab
+    with (
+        patch("ui.layout.render_health_data_tab.refresh"),
+        patch("ui.layout.render_running_health_graphs.refresh") as running_refresh_mock,
+        patch("ui.layout.asyncio.to_thread", new=AsyncMock(return_value={"heart_rate": {}})),
+    ):
+        await layout.load_health_data(force=True)
+    running_refresh_mock.assert_not_called()
 
 
-def test_refresh_summary_metrics_updates_values_and_display() -> None:
+def test_refresh_summary_metrics_updates_values_and_display(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     """Summary refresh should populate both raw metrics and formatted display values."""
-    original_workouts = state.workouts
-    original_metrics = dict(state.metrics)
-    original_display = dict(state.metrics_display)
-    original_activity = state.selected_activity_type
-
     workouts_mock = MagicMock()
     workouts_mock.get_count.return_value = 7
     workouts_mock.get_total_distance.return_value = 42.0
@@ -292,70 +244,58 @@ def test_refresh_summary_metrics_updates_values_and_display() -> None:
     workouts_mock.get_total_elevation.return_value = 1.2
     workouts_mock.get_total_calories.return_value = 1234
 
-    try:
-        state.workouts = workouts_mock
-        state.selected_activity_type = "Running"
+    monkeypatch.setattr(state, "workouts", workouts_mock)
+    monkeypatch.setattr(state, "selected_activity_type", "Running")
+    monkeypatch.setattr(state, "metrics", dict(state.metrics))
+    monkeypatch.setattr(state, "metrics_display", dict(state.metrics_display))
 
-        layout._refresh_summary_metrics()  # type: ignore[attr-defined]
+    layout._refresh_summary_metrics()  # type: ignore[attr-defined]
 
-        assert state.metrics["count"] == 7
-        assert state.metrics["distance"] == pytest.approx(42.0)  # type: ignore[arg-type]
-        assert state.metrics["duration"] == pytest.approx(3.5)  # type: ignore[arg-type]
-        assert state.metrics["elevation"] == pytest.approx(1.2)  # type: ignore[arg-type]
-        assert state.metrics["calories"] == 1234
-        assert state.metrics_display["count"] == "7"
-    finally:
-        state.workouts = original_workouts
-        state.metrics = original_metrics
-        state.metrics_display = original_display
-        state.selected_activity_type = original_activity
+    assert state.metrics["count"] == 7
+    assert state.metrics["distance"] == pytest.approx(42.0)  # type: ignore[arg-type]
+    assert state.metrics["duration"] == pytest.approx(3.5)  # type: ignore[arg-type]
+    assert state.metrics["elevation"] == pytest.approx(1.2)  # type: ignore[arg-type]
+    assert state.metrics["calories"] == 1234
+    assert state.metrics_display["count"] == "7"
 
 
-def test_set_longest_metric_from_details_branches() -> None:
+def test_set_longest_metric_from_details_branches(monkeypatch: pytest.MonkeyPatch) -> None:
     """Longest-workout helper should handle no details and invalid numeric payloads."""
-    original_metrics = dict(state.metrics)
-    original_display = dict(state.metrics_display)
-    original_tooltip = dict(state.metrics_tooltip)
+    monkeypatch.setattr(state, "metrics", dict(state.metrics))
+    monkeypatch.setattr(state, "metrics_display", dict(state.metrics_display))
+    monkeypatch.setattr(state, "metrics_tooltip", dict(state.metrics_tooltip))
+    monkeypatch.setattr(state, "metrics_workout_index", dict(state.metrics_workout_index))
+    summary_tab.set_longest_metric_from_details("longest_run", None, "en")
+    assert state.metrics_tooltip["longest_run"] == "No data"
 
-    try:
-        layout._set_longest_metric_from_details(  # type: ignore[attr-defined]
-            "longest_run", None, "en"
-        )
-        assert state.metrics_tooltip["longest_run"] == "No data"
+    details = {
+        "distance": "bad",
+        "date": datetime(2025, 2, 3),
+        "duration": "oops",
+    }
+    summary_tab.set_longest_metric_from_details("longest_run", details, "en")
+    assert state.metrics["longest_run"] == pytest.approx(0.0)  # type: ignore[arg-type]
+    assert state.metrics_display["longest_run"] == "0.0"
+    assert state.metrics_tooltip["longest_run"] == "2/3/25"
 
-        details = {
-            "distance": "bad",
-            "date": datetime(2025, 2, 3),
-            "duration": "oops",
-        }
-        layout._set_longest_metric_from_details(  # type: ignore[attr-defined]
-            "longest_run", details, "en"
-        )
-        assert state.metrics["longest_run"] == pytest.approx(0.0)  # type: ignore[arg-type]
-        assert state.metrics_display["longest_run"] == "0.0"
-        assert state.metrics_tooltip["longest_run"] == "2/3/25"
+    duration_only = {"distance": 12.3, "duration": 3661}
+    summary_tab.set_longest_metric_from_details("longest_run", duration_only, "en")
+    assert state.metrics_tooltip["longest_run"] == "1 h 01 min 01 s"
 
-        duration_only = {"distance": 12.3, "duration": 3661}
-        layout._set_longest_metric_from_details(  # type: ignore[attr-defined]
-            "longest_run", duration_only, "en"
-        )
-        assert state.metrics_tooltip["longest_run"] == "1 h 01 min 01 s"
-
-        no_date_no_duration = {"distance": 1.0}
-        layout._set_longest_metric_from_details(  # type: ignore[attr-defined]
-            "longest_run", no_date_no_duration, "en"
-        )
-        assert state.metrics_tooltip["longest_run"] == "No data"
-    finally:
-        state.metrics = original_metrics
-        state.metrics_display = original_display
-        state.metrics_tooltip = original_tooltip
+    no_date_no_duration = {"distance": 1.0}
+    summary_tab.set_longest_metric_from_details("longest_run", no_date_no_duration, "en")
+    assert state.metrics_tooltip["longest_run"] == "No data"
 
 
-def test_set_longest_metric_from_details_rejects_zero_divisor() -> None:
+def test_set_longest_metric_from_details_rejects_zero_divisor(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     """Personal-record helper should raise for invalid zero value_divisor."""
+    monkeypatch.setattr(state, "metrics", dict(state.metrics))
+    monkeypatch.setattr(state, "metrics_display", dict(state.metrics_display))
+    monkeypatch.setattr(state, "metrics_workout_index", dict(state.metrics_workout_index))
     with pytest.raises(ValueError, match="value_divisor must not be zero"):
-        layout._set_longest_metric_from_details(  # type: ignore[attr-defined]
+        summary_tab.set_longest_metric_from_details(
             "longest_run",
             {"value": 10.0},
             "en",
@@ -364,53 +304,48 @@ def test_set_longest_metric_from_details_rejects_zero_divisor() -> None:
         )
 
 
-def test_set_longest_metric_from_details_supports_display_options() -> None:
+def test_set_longest_metric_from_details_supports_display_options(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     """Personal-record helper should support precision, integer, and hh:mm displays."""
-    original_metrics = dict(state.metrics)
-    original_display = dict(state.metrics_display)
-    original_tooltip = dict(state.metrics_tooltip)
-    original_workout_index = dict(state.metrics_workout_index)
+    monkeypatch.setattr(state, "metrics", dict(state.metrics))
+    monkeypatch.setattr(state, "metrics_display", dict(state.metrics_display))
+    monkeypatch.setattr(state, "metrics_tooltip", dict(state.metrics_tooltip))
+    monkeypatch.setattr(state, "metrics_workout_index", dict(state.metrics_workout_index))
+    summary_tab.set_longest_metric_from_details(
+        "longest_swim",
+        {"value": 1.236, "date": datetime(2025, 3, 4), "duration": 1200, "workout_index": 11},
+        "en",
+        details_value_key="value",
+        decimal_places=2,
+    )
+    assert state.metrics_display["longest_swim"] == "1.24"
+    assert state.metrics_tooltip["longest_swim"] == "3/4/25"
+    assert state.metrics_workout_index["longest_swim"] == 11
 
-    try:
-        layout._set_longest_metric_from_details(  # type: ignore[attr-defined]
-            "longest_swim",
-            {"value": 1.236, "date": datetime(2025, 3, 4), "duration": 1200, "workout_index": 11},
-            "en",
-            details_value_key="value",
-            decimal_places=2,
-        )
-        assert state.metrics_display["longest_swim"] == "1.24"
-        assert state.metrics_tooltip["longest_swim"] == "3/4/25"
-        assert state.metrics_workout_index["longest_swim"] == 11
+    summary_tab.set_longest_metric_from_details(
+        "most_calories_workout",
+        {"value": 512.6, "date": datetime(2025, 3, 4), "workout_index": 12},
+        "en",
+        details_value_key="value",
+        round_to_int=True,
+    )
+    assert state.metrics_display["most_calories_workout"] == "513"
 
-        layout._set_longest_metric_from_details(  # type: ignore[attr-defined]
-            "most_calories_workout",
-            {"value": 512.6, "date": datetime(2025, 3, 4), "workout_index": 12},
-            "en",
-            details_value_key="value",
-            round_to_int=True,
-        )
-        assert state.metrics_display["most_calories_workout"] == "513"
-
-        layout._set_longest_metric_from_details(  # type: ignore[attr-defined]
-            "longest_duration_workout",
-            {"value": 7260.0, "date": datetime(2025, 3, 4), "workout_index": 13},
-            "en",
-            details_value_key="value",
-            display_as_hours_minutes=True,
-        )
-        assert state.metrics_display["longest_duration_workout"] == "2 h 01 min"
-    finally:
-        state.metrics = original_metrics
-        state.metrics_display = original_display
-        state.metrics_tooltip = original_tooltip
-        state.metrics_workout_index = original_workout_index
+    summary_tab.set_longest_metric_from_details(
+        "longest_duration_workout",
+        {"value": 7260.0, "date": datetime(2025, 3, 4), "workout_index": 13},
+        "en",
+        details_value_key="value",
+        display_as_hours_minutes=True,
+    )
+    assert state.metrics_display["longest_duration_workout"] == "2 h 01 min"
 
 
-def test_refresh_longest_workout_metrics_uses_expected_activity_groups() -> None:
+def test_refresh_longest_workout_metrics_uses_expected_activity_groups(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     """Longest metrics refresh should query expected activity groups and map results."""
-    original_workouts = state.workouts
-
     workouts_mock = MagicMock()
     workouts_mock.get_workout_record_details.side_effect = [
         {"value": 12.0, "date": datetime(2025, 1, 1), "duration": 3600},
@@ -423,22 +358,23 @@ def test_refresh_longest_workout_metrics_uses_expected_activity_groups() -> None
         {"value": 900.0, "date": datetime(2025, 1, 7), "duration": 1800},
     ]
 
-    try:
-        state.workouts = workouts_mock
-        with patch("ui.layout.get_language", return_value="en"):
-            layout._refresh_longest_workout_metrics()  # type: ignore[attr-defined]
+    monkeypatch.setattr(state, "workouts", workouts_mock)
+    monkeypatch.setattr(state, "metrics", dict(state.metrics))
+    monkeypatch.setattr(state, "metrics_display", dict(state.metrics_display))
+    monkeypatch.setattr(state, "metrics_tooltip", dict(state.metrics_tooltip))
+    monkeypatch.setattr(state, "metrics_workout_index", dict(state.metrics_workout_index))
+    with patch("ui.layout.get_language", return_value="en"):
+        layout._refresh_longest_workout_metrics()  # type: ignore[attr-defined]
 
-        calls = workouts_mock.get_workout_record_details.call_args_list
-        assert calls[0].kwargs["activity_types"] == ["Running"]
-        assert calls[1].kwargs["activity_types"] == ["Walking", "Hiking"]
-        assert calls[2].kwargs["activity_types"] == ["Cycling"]
-        assert calls[3].kwargs["activity_types"] == ["Swimming"]
-        assert calls[4].kwargs["activity_types"] == ["Running"]
-        assert calls[5].kwargs["activity_types"] == ["Walking", "Hiking"]
-        assert calls[6].kwargs["activity_types"] is None
-        assert calls[7].kwargs["activity_types"] is None
-    finally:
-        state.workouts = original_workouts
+    calls = workouts_mock.get_workout_record_details.call_args_list
+    assert calls[0].kwargs["activity_types"] == ["Running"]
+    assert calls[1].kwargs["activity_types"] == ["Walking", "Hiking"]
+    assert calls[2].kwargs["activity_types"] == ["Cycling"]
+    assert calls[3].kwargs["activity_types"] == ["Swimming"]
+    assert calls[4].kwargs["activity_types"] == ["Running"]
+    assert calls[5].kwargs["activity_types"] == ["Walking", "Hiking"]
+    assert calls[6].kwargs["activity_types"] is None
+    assert calls[7].kwargs["activity_types"] is None
 
 
 def test_render_activity_select_wires_binding_and_callback() -> None:
@@ -457,58 +393,37 @@ def test_render_activity_select_wires_binding_and_callback() -> None:
 
 
 @pytest.mark.asyncio
-async def test_reset_state_helpers_cancel_inflight_tasks() -> None:
+async def test_reset_state_helpers_cancel_inflight_tasks(monkeypatch: pytest.MonkeyPatch) -> None:
     """Reset helpers should cancel in-flight tasks and reset cached state."""
     best_task = asyncio.create_task(asyncio.sleep(60))
     health_task = asyncio.create_task(asyncio.sleep(60))
 
-    original_best_task = state.best_segments_task
-    original_best_loading = state.best_segments_loading
-    original_best_rows = list(state.best_segments_rows)
-    original_best_loaded = state.best_segments_loaded
+    monkeypatch.setattr(state, "best_segments_task", best_task)
+    monkeypatch.setattr(state, "best_segments_loading", True)
+    monkeypatch.setattr(state, "best_segments_rows", [{"id": "x"}])
+    monkeypatch.setattr(state, "best_segments_loaded", True)
+    monkeypatch.setattr(state, "health_data_task", health_task)
+    monkeypatch.setattr(state, "health_data_loading", True)
+    monkeypatch.setattr(state, "health_data_loaded", True)
+    monkeypatch.setattr(state, "health_data_cp_loading", state.health_data_cp_loading)
+    monkeypatch.setattr(state, "health_data_graphs", {"heart_rate": {"2025-01": 60.0}})
 
-    original_health_task = state.health_data_task
-    original_health_loading = state.health_data_loading
-    original_health_loaded = state.health_data_loaded
-    original_health_graphs = dict(state.health_data_graphs)
+    layout._reset_best_segments_state()  # type: ignore[attr-defined]
+    layout._reset_health_data_state()  # type: ignore[attr-defined]
 
-    try:
-        state.best_segments_task = best_task
-        state.best_segments_loading = True
-        state.best_segments_rows = [{"id": "x"}]
-        state.best_segments_loaded = True
+    await asyncio.sleep(0)
+    assert best_task.cancelled()
+    assert health_task.cancelled()
 
-        state.health_data_task = health_task
-        state.health_data_loading = True
-        state.health_data_loaded = True
-        state.health_data_graphs = {"heart_rate": {"2025-01": 60.0}}
+    assert state.best_segments_task is None
+    assert state.best_segments_loading is False
+    assert not state.best_segments_rows
+    assert state.best_segments_loaded is False
 
-        layout._reset_best_segments_state()  # type: ignore[attr-defined]
-        layout._reset_health_data_state()  # type: ignore[attr-defined]
-
-        await asyncio.sleep(0)
-        assert best_task.cancelled()
-        assert health_task.cancelled()
-
-        assert state.best_segments_task is None
-        assert state.best_segments_loading is False
-        assert not state.best_segments_rows
-        assert state.best_segments_loaded is False
-
-        assert state.health_data_task is None
-        assert state.health_data_loading is False
-        assert state.health_data_loaded is False
-        assert state.health_data_graphs["heart_rate"] == {}
-    finally:
-        state.best_segments_task = original_best_task
-        state.best_segments_loading = original_best_loading
-        state.best_segments_rows = original_best_rows
-        state.best_segments_loaded = original_best_loaded
-
-        state.health_data_task = original_health_task
-        state.health_data_loading = original_health_loading
-        state.health_data_loaded = original_health_loaded
-        state.health_data_graphs = original_health_graphs
+    assert state.health_data_task is None
+    assert state.health_data_loading is False
+    assert state.health_data_loaded is False
+    assert state.health_data_graphs["heart_rate"] == {}
 
 
 def test_refresh_data_schedules_load_for_selected_tab(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -527,6 +442,7 @@ def test_refresh_data_schedules_load_for_selected_tab(monkeypatch: pytest.Monkey
         patch("ui.layout.render_distance_range_selector.refresh"),
         patch("ui.layout.render_duration_range_selector.refresh"),
         patch("ui.layout.render_workout_table.refresh"),
+        patch("ui.layout.render_performance_predictions_tab.refresh") as predictions_refresh,
         patch("ui.layout.schedule_best_segments_load") as best_mock,
         patch("ui.layout.schedule_health_data_load") as health_mock,
     ):
@@ -552,14 +468,53 @@ def test_refresh_data_schedules_load_for_selected_tab(monkeypatch: pytest.Monkey
 
         best_mock.reset_mock()
         health_mock.reset_mock()
-        monkeypatch.setattr(
-            state,
-            "selected_main_tab",
-            "best_segments",
-        )
+        monkeypatch.setattr(state, "selected_main_tab", "running")
+        monkeypatch.setattr(state, "selected_running_tab", "best_segments")
         layout.refresh_data()
         best_mock.assert_called_once()
         health_mock.assert_not_called()
+
+        best_mock.reset_mock()
+        monkeypatch.setattr(state, "selected_running_tab", "performance_predictions")
+        layout.refresh_data()
+        predictions_refresh.assert_called_once()
+        best_mock.assert_not_called()
+        health_mock.assert_not_called()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("selected_main", "selected_running", "requested", "refresh_expected"),
+    [
+        ("running", "statistics", "running", True),
+        ("running", "best_segments", "running", False),
+        ("summary", "statistics", "running", False),
+    ],
+)
+async def test_deferred_tab_refresh_only_updates_active_running_statistics(
+    monkeypatch: pytest.MonkeyPatch,
+    selected_main: str,
+    selected_running: str,
+    requested: str,
+    refresh_expected: bool,
+) -> None:
+    monkeypatch.setattr(state, "selected_main_tab", selected_main)
+    monkeypatch.setattr(state, "selected_running_tab", selected_running)
+    with patch("ui.layout.render_running_tab.refresh") as refresh:
+        await layout._refresh_selected_tab_content(requested)
+
+    assert refresh.call_count == int(refresh_expected)
+
+
+def test_date_range_change_refreshes_views_and_invalidates_predictions() -> None:
+    with (
+        patch("ui.layout.refresh_data") as refresh,
+        patch("ui.layout.invalidate_performance_predictions") as invalidate,
+    ):
+        layout._handle_date_range_change()
+
+    refresh.assert_called_once_with()
+    invalidate.assert_called_once_with()
 
 
 def test_render_left_drawer_renders_export_actions() -> None:
@@ -585,127 +540,112 @@ def test_render_left_drawer_renders_export_actions() -> None:
 
 
 @pytest.mark.asyncio
-async def test_pick_file_notifies_or_sets_input_value() -> None:
+async def test_pick_file_notifies_or_sets_input_value(monkeypatch: pytest.MonkeyPatch) -> None:
     """pick_file should notify when no file selected and update state when selected."""
-    had_input_file = hasattr(state, "input_file")
-    original_input = getattr(state, "input_file", None)
-    state.input_file = SimpleNamespace(value="")  # type: ignore[assignment]
+    monkeypatch.setattr(state, "input_file", SimpleNamespace(value=""), raising=False)
 
-    try:
-        with (
-            patch("ui.layout.LocalFilePicker", new=AsyncMock(return_value=[])),
-            patch("ui.layout.ui.notify") as notify_mock,
-        ):
-            await layout.pick_file()
-        notify_mock.assert_called_once_with("No file selected")
+    with (
+        patch("ui.layout.LocalFilePicker", new=AsyncMock(return_value=[])),
+        patch("ui.layout.ui.notify") as notify_mock,
+    ):
+        await layout.pick_file()
+    notify_mock.assert_called_once_with("No file selected")
 
-        with patch("ui.layout.LocalFilePicker", new=AsyncMock(return_value=["C:/x.zip"])):
-            await layout.pick_file()
-        assert state.input_file.value == "C:/x.zip"
-    finally:
-        if had_input_file:
-            state.input_file = original_input  # type: ignore[assignment]
-        else:
-            delattr(state, "input_file")
+    with patch("ui.layout.LocalFilePicker", new=AsyncMock(return_value=["C:/x.zip"])):
+        await layout.pick_file()
+    assert state.input_file.value == "C:/x.zip"
 
 
 @pytest.mark.asyncio
-async def test_load_file_guards_success_and_error() -> None:
-    """load_file should handle guard conditions, success path, and parse errors."""
-    had_input_file = hasattr(state, "input_file")
-    original_input = getattr(state, "input_file", None)
-    original_loading = state.loading
-    original_status = state.loading_status
-    original_file_loaded = state.file_loaded
-    original_activity_options = list(state.activity_options)
-    original_workouts = state.workouts
-    original_records = state.records_by_type
-    original_distance_range = dict(state.distance_range)
-    original_duration_range = dict(state.duration_range_min)
+async def test_load_file_guards(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Loading requires a selected file and rejects concurrent invocations."""
+    monkeypatch.setattr(state, "input_file", SimpleNamespace(value=""), raising=False)
+    monkeypatch.setattr(state, "loading", False)
+    with patch("ui.layout.ui.notify") as notify_mock:
+        await layout.load_file()
+    notify_mock.assert_called_once_with("Please select an Apple Health export file first.")
 
-    state.input_file = SimpleNamespace(value="")  # type: ignore[assignment]
-    state.loading = False
-    state.loading_status = ""
-    state.file_loaded = False
-
-    try:
-        with patch("ui.layout.ui.notify") as notify_mock:
-            await layout.load_file()
-        notify_mock.assert_called_once_with("Please select an Apple Health export file first.")
-
-        state.input_file.value = "C:/export.zip"
-        state.loading = True
-        with patch("ui.layout.asyncio.to_thread", new=AsyncMock()) as thread_mock:
-            await layout.load_file()
-        thread_mock.assert_not_called()
-
-        state.loading = False
-        workouts = MagicMock()
-        records = MagicMock()
-
-        def _to_thread_success(_func: Any, _path: str, progress_callback: Any) -> Any:
-            """Simulate successful file loading with progress callback."""
-            progress_callback(55, "Building")
-            assert state.loading_status.startswith("55% -")
-            return workouts, ["All", "Running"], records
-
-        fake_loop = SimpleNamespace(
-            call_soon_threadsafe=lambda callback: callback()  # type: ignore[arg-type]
-        )
-
-        with (
-            patch("ui.layout.asyncio.get_running_loop", return_value=fake_loop),
-            patch("ui.layout.asyncio.to_thread", new=AsyncMock(side_effect=_to_thread_success)),
-            patch("ui.layout.render_activity_select.refresh") as activity_refresh,
-            patch("ui.layout.render_date_range_selector.refresh") as date_refresh,
-            patch("ui.layout.refresh_data") as refresh_data_mock,
-            patch("ui.layout.ui.notify") as notify_mock,
-        ):
-            await layout.load_file()
-
-        assert state.workouts is workouts
-        assert state.records_by_type is records
-        assert state.file_loaded is True
-        assert state.activity_options == ["All", "Running"]
-        activity_refresh.assert_called_once()
-        date_refresh.assert_called_once()
-        refresh_data_mock.assert_called_once()
-        notify_mock.assert_called_once_with("File parsed successfully.")
-        assert state.loading is False
-        assert state.loading_status == ""
-
-        state.loading = False
-        with (
-            patch(
-                "ui.layout.asyncio.to_thread", new=AsyncMock(side_effect=RuntimeError("bad zip"))
-            ),
-            patch("ui.layout.ui.notify") as notify_mock,
-        ):
-            await layout.load_file()
-
-        notify_mock.assert_called_once()
-        message = notify_mock.call_args.args[0]
-        assert "Error parsing file:" in message
-        assert state.loading is False
-        assert state.loading_status == ""
-    finally:
-        if had_input_file:
-            state.input_file = original_input  # type: ignore[assignment]
-        else:
-            delattr(state, "input_file")
-        state.loading = original_loading
-        state.loading_status = original_status
-        state.file_loaded = original_file_loaded
-        state.activity_options = original_activity_options
-        state.workouts = original_workouts
-        state.records_by_type = original_records
-        state.distance_range = original_distance_range
-        state.duration_range_min = original_duration_range
+    monkeypatch.setattr(state.input_file, "value", "C:/export.zip")
+    monkeypatch.setattr(state, "loading", True)
+    with patch("ui.layout.asyncio.to_thread", new=AsyncMock()) as thread_mock:
+        await layout.load_file()
+    thread_mock.assert_not_called()
 
 
-def test_render_period_selector_period_change_schedules_health_load_on_health_tab() -> None:
+@pytest.mark.asyncio
+@pytest.mark.parametrize("predictions_selected", [False, True])
+async def test_load_file_success(
+    monkeypatch: pytest.MonkeyPatch, predictions_selected: bool
+) -> None:
+    """Successful parsing updates the data and reports progress."""
+    monkeypatch.setattr(state, "input_file", SimpleNamespace(value="C:/export.zip"), raising=False)
+    monkeypatch.setattr(state, "loading", False)
+    monkeypatch.setattr(state, "loading_status", "")
+    monkeypatch.setattr(state, "file_loaded", False)
+    monkeypatch.setattr(
+        state, "selected_main_tab", "running" if predictions_selected else "summary"
+    )
+    monkeypatch.setattr(state, "selected_running_tab", "performance_predictions")
+    monkeypatch.setattr(state, "activity_options", list(state.activity_options))
+    monkeypatch.setattr(state, "workouts", state.workouts)
+    monkeypatch.setattr(state, "records_by_type", state.records_by_type)
+    workouts = MagicMock()
+    records = MagicMock()
+
+    def _to_thread_success(_func: Any, _path: str, progress_callback: Any) -> Any:
+        progress_callback(55, "Building")
+        assert state.loading_status.startswith("55% -")
+        return workouts, ["All", "Running"], records
+
+    fake_loop = SimpleNamespace(call_soon_threadsafe=lambda callback: callback())
+    with (
+        patch("ui.layout.asyncio.get_running_loop", return_value=fake_loop),
+        patch("ui.layout.asyncio.to_thread", new=AsyncMock(side_effect=_to_thread_success)),
+        patch("ui.layout.render_activity_select.refresh") as activity_refresh,
+        patch("ui.layout.render_date_range_selector.refresh") as date_refresh,
+        patch("ui.layout.reset_performance_predictions") as reset_predictions,
+        patch("ui.layout.schedule_performance_predictions_load") as schedule_predictions,
+        patch("ui.layout.refresh_data") as refresh_data_mock,
+        patch("ui.layout.ui.notify") as notify_mock,
+    ):
+        await layout.load_file()
+
+    assert state.workouts is workouts
+    assert state.records_by_type is records
+    assert state.file_loaded is True
+    assert state.activity_options == ["All", "Running"]
+    activity_refresh.assert_called_once()
+    date_refresh.assert_called_once()
+    reset_predictions.assert_called_once()
+    refresh_data_mock.assert_called_once()
+    assert schedule_predictions.call_count == int(predictions_selected)
+    notify_mock.assert_called_once_with("File parsed successfully.")
+    assert state.loading is False
+    assert state.loading_status == ""
+
+
+@pytest.mark.asyncio
+async def test_load_file_error(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A parse error is reported and loading state is cleared."""
+    monkeypatch.setattr(state, "input_file", SimpleNamespace(value="C:/export.zip"), raising=False)
+    monkeypatch.setattr(state, "loading", False)
+    monkeypatch.setattr(state, "loading_status", "")
+    with (
+        patch("ui.layout.asyncio.to_thread", new=AsyncMock(side_effect=RuntimeError("bad zip"))),
+        patch("ui.layout.ui.notify") as notify_mock,
+    ):
+        await layout.load_file()
+
+    notify_mock.assert_called_once()
+    assert "Error parsing file:" in notify_mock.call_args.args[0]
+    assert state.loading is False
+    assert state.loading_status == ""
+
+
+def test_render_period_selector_period_change_schedules_health_load_on_health_tab(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     """Changing trends period should schedule health-data reload when health tab is active."""
-    original_tab = state.selected_main_tab
 
     class _DummyRadio:
         def __init__(self, _options: dict[str, str], on_change: Any = None) -> None:
@@ -726,26 +666,23 @@ def test_render_period_selector_period_change_schedules_health_load_on_health_ta
         radios.append(radio)
         return radio
 
-    try:
-        state.selected_main_tab = "health_data"
-        with (
-            patch("ui.layout.ui.label"),
-            patch("ui.layout.ui.radio", side_effect=_radio_factory),
-            patch("ui.layout.render_trends_graphs") as render_trends_graphs_mock,
-            patch("ui.layout.render_health_data_tab") as render_health_data_tab_mock,
-            patch("ui.layout.render_running_tab") as render_running_tab_mock,
-            patch("ui.layout._reset_health_data_state"),
-            patch("ui.layout.schedule_health_data_load") as schedule_mock,
-        ):
-            layout.render_period_selector()
-            radios[0].on_change()
+    monkeypatch.setattr(state, "selected_main_tab", "health_data")
+    with (
+        patch("ui.layout.ui.label"),
+        patch("ui.layout.ui.radio", side_effect=_radio_factory),
+        patch("ui.layout.render_trends_graphs") as render_trends_graphs_mock,
+        patch("ui.layout.render_health_data_tab") as render_health_data_tab_mock,
+        patch("ui.layout.render_running_tab") as render_running_tab_mock,
+        patch("ui.layout._reset_health_data_state"),
+        patch("ui.layout.schedule_health_data_load") as schedule_mock,
+    ):
+        layout.render_period_selector()
+        radios[0].on_change()
 
-        render_trends_graphs_mock.refresh.assert_called_once()
-        render_health_data_tab_mock.refresh.assert_called_once()
-        render_running_tab_mock.refresh.assert_not_called()
-        schedule_mock.assert_called_once()
-    finally:
-        state.selected_main_tab = original_tab
+    render_trends_graphs_mock.refresh.assert_called_once()
+    render_health_data_tab_mock.refresh.assert_called_once()
+    render_running_tab_mock.refresh.assert_not_called()
+    schedule_mock.assert_called_once()
 
 
 def test_render_body_health_data_tab_change_schedules_load(
@@ -755,12 +692,15 @@ def test_render_body_health_data_tab_change_schedules_load(
     tabs_created: list[DummyTabs] = []
     fake_app = SimpleNamespace(storage=SimpleNamespace(user={"input_file_path": ""}))
 
-    def _tabs_factory(on_change: Any = None) -> DummyTabs:
-        tabs = DummyTabs(on_change=on_change)
+    def _tabs_factory(*args: Any, on_change: Any = None) -> DummyTabs:
+        callback = on_change if on_change is not None else (args[0] if args else None)
+        tabs = DummyTabs(on_change=callback)
         tabs_created.append(tabs)
         return tabs
 
+    monkeypatch.setattr(state, "selected_main_tab", "summary")
     monkeypatch.setattr(layout, "render_best_segments_tab", MagicMock())
+    monkeypatch.setattr(layout, "render_performance_predictions_tab", MagicMock())
     with (
         patch("ui.layout.ui.row", return_value=DummyContext()),
         patch("ui.layout.ui.input", return_value=DummyComponent()),
@@ -800,12 +740,15 @@ def test_render_body_health_data_tab_change_does_not_schedule_refresh(
     tabs_created: list[DummyTabs] = []
     fake_app = SimpleNamespace(storage=SimpleNamespace(user={"input_file_path": ""}))
 
-    def _tabs_factory(on_change: Any = None) -> DummyTabs:
-        tabs = DummyTabs(on_change=on_change)
+    def _tabs_factory(*args: Any, on_change: Any = None) -> DummyTabs:
+        callback = on_change if on_change is not None else (args[0] if args else None)
+        tabs = DummyTabs(on_change=callback)
         tabs_created.append(tabs)
         return tabs
 
+    monkeypatch.setattr(state, "selected_main_tab", "summary")
     monkeypatch.setattr(layout, "render_best_segments_tab", MagicMock())
+    monkeypatch.setattr(layout, "render_performance_predictions_tab", MagicMock())
     with (
         patch("ui.layout.ui.row", return_value=DummyContext()),
         patch("ui.layout.ui.input", return_value=DummyComponent()),

@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: tracktales v2026.12.4\n"
 "Report-Msgid-Bugs-To: 405928+NicolasReyrolle@users.noreply.github.com\n"
-"POT-Creation-Date: 2026-12-12 19:21+0100\n"
+"POT-Creation-Date: 2026-12-12 20:22+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -61,7 +61,7 @@ msgid "AmericanFootball"
 msgstr ""
 
 #, python-brace-format
-msgid "Analysis cutoff (UTC): {date}"
+msgid "Analysis cutoff: {date}"
 msgstr ""
 
 msgid "Analytics Dashboard"
@@ -511,7 +511,7 @@ msgid "Lap Length"
 msgstr ""
 
 #, python-brace-format
-msgid "Latest relevant effort (UTC): {date}"
+msgid "Latest relevant effort: {date}"
 msgstr ""
 
 msgid "Load"

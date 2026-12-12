@@ -315,8 +315,8 @@ def test_prediction_results_display_saved_utc_dates_and_cutoff_explanation(
         predictions._render_prediction_results()
 
     labels = [call.args[0] for call in label.call_args_list]
-    assert "Analysis cutoff (UTC): 1/4/25" in labels
-    assert "Latest relevant effort (UTC): 12/24/24" in labels
+    assert "Analysis cutoff: 1/4/25" in labels
+    assert "Latest relevant effort: 12/24/24" in labels
     assert (
         "The selected range's end sets the cutoff in export-local dates; "
         "its start does not exclude earlier history." in labels
@@ -335,8 +335,8 @@ def test_prediction_results_display_missing_dates(monkeypatch: pytest.MonkeyPatc
         predictions._render_prediction_results()
 
     labels = [call.args[0] for call in label.call_args_list]
-    assert "Analysis cutoff (UTC): No data" in labels
-    assert "Latest relevant effort (UTC): No data" in labels
+    assert "Analysis cutoff: No data" in labels
+    assert "Latest relevant effort: No data" in labels
 
 
 def test_analysis_without_end_or_gps_efforts_uses_current_utc_time() -> None:
@@ -625,25 +625,28 @@ def test_ascent_input_shows_integer_value_and_unit(
     assert ui.number.call_args.kwargs["precision"] == 0
 
 
-def test_input_error_is_translated_at_render_time(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(
-        state,
-        "performance_predictions_input_error",
-        "Expected ascent must be a non-negative integer.",
-    )
-    monkeypatch.setattr(state, "performance_predictions_stale", False)
-    monkeypatch.setattr(state, "performance_predictions_loading", False)
-    monkeypatch.setattr(state, "performance_predictions_error", "")
-    monkeypatch.setattr(state, "performance_predictions", None)
+def test_methodology_is_translated_markdown_bullets_with_ascent_rule() -> None:
     with (
         patch("i18n.core.get_language", return_value="fr"),
         patch("i18n.core._get_translation", return_value=_load_po_translation("fr")),
         patch("ui.performance_predictions_tab.ui") as ui,
     ):
-        predictions._render_prediction_feedback.func()
+        predictions._render_methodology()
 
-    labels = [call.args[0] for call in ui.label.call_args_list]
-    assert "Le D+ attendu doit être un entier positif ou nul." in labels
+    markdown = ui.markdown.call_args.args[0]
+    assert all(line.startswith("- ") for line in markdown.splitlines())
+    assert "- Le D+ attendu doit être un entier positif ou nul." in markdown.splitlines()
+
+
+def test_enter_in_ascent_field_triggers_calculation(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(state, "selected_main_tab", "running")
+    monkeypatch.setattr(state, "selected_running_tab", "performance_predictions")
+    with patch("ui.performance_predictions_tab.ui") as ui:
+        predictions.render_performance_predictions_tab.func()
+
+    ui.number.return_value.props.return_value.classes.return_value.on.assert_any_call(
+        "keydown.enter", predictions.calculate_performance_predictions
+    )
 
 
 @pytest.mark.asyncio
@@ -830,10 +833,10 @@ def test_render_prediction_tab_shows_results_errors_and_method_notes(
         predictions.render_performance_predictions_tab.func()
 
     labels = [call.args[0] for call in ui.label.call_args_list]
-    assert "Expected ascent must be a non-negative integer." in labels
     assert "Calculation failed" in labels
-    assert any("Only completed running workouts" in label for label in labels)
-    assert any("Older exports do not measure current condition" in label for label in labels)
+    markdown = ui.markdown.call_args.args[0]
+    assert "- Only completed running workouts" in markdown
+    assert "- Expected ascent must be a non-negative integer." in markdown
     assert ui.number.call_args.kwargs["value"] is None
     ui.badge.assert_called_once_with("Experimental D+ adjustment enabled")
     ui.table.assert_called_once()

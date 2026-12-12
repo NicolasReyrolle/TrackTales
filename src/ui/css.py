@@ -68,6 +68,9 @@ INPUT_SMALL_CLASSES = "w-40"
 #: Request a numeric keyboard for the non-negative integer ascent input.
 ASCENT_INTEGER_INPUT_PROPS = "inputmode=numeric"
 
+#: Width wide enough for the full D+ field label.
+ASCENT_INPUT_CLASSES = "min-w-[22rem]"
+
 #: Row containing a date range input and its popup picker.
 DATE_ROW_CLASSES = "items-center gap-2"
 

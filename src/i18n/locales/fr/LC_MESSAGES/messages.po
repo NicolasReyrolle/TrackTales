@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: TrackTales 0.1.0\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-12 19:21+0100\n"
+"POT-Creation-Date: 2026-12-12 20:22+0100\n"
 "PO-Revision-Date: 2026-09-09 12:01+0200\n"
 "Last-Translator: \n"
 "Language: fr\n"
@@ -68,8 +68,8 @@ msgid "AmericanFootball"
 msgstr "Football américain"
 
 #, python-brace-format
-msgid "Analysis cutoff (UTC): {date}"
-msgstr "Date limite d'analyse (UTC) : {date}"
+msgid "Analysis cutoff: {date}"
+msgstr "Date limite d'analyse : {date}"
 
 msgid "Analytics Dashboard"
 msgstr "Tableau de bord analytique"
@@ -534,8 +534,8 @@ msgid "Lap Length"
 msgstr "Longueur de bassin"
 
 #, python-brace-format
-msgid "Latest relevant effort (UTC): {date}"
-msgstr "Dernier effort pertinent (UTC) : {date}"
+msgid "Latest relevant effort: {date}"
+msgstr "Dernier effort pertinent : {date}"
 
 msgid "Load"
 msgstr "Charger"

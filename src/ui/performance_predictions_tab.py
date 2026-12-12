@@ -21,6 +21,7 @@ from logic.race_time_evaluator import (
 )
 from logic.race_time_segments import evaluate_segment_predictions
 from ui.css import (
+    ASCENT_INPUT_CLASSES,
     ASCENT_INTEGER_INPUT_PROPS,
     LABEL_MUTED_CLASSES,
     LABEL_SECTION_CLASSES,
@@ -421,15 +422,19 @@ def render_performance_predictions_tab() -> None:
         ).classes(LABEL_MUTED_CLASSES)
 
         with ui.row().classes(ROW_LOADING_CLASSES):
-            number = ui.number(
-                label=t("Expected total positive elevation gain (D+)"),
-                value=_display_ascent_value(),
-                on_change=_on_ascent_change,
-                min=0,
-                precision=0,
-                step=1,
-                suffix=get_elevation_unit(),
-            ).props(ASCENT_INTEGER_INPUT_PROPS)
+            number = (
+                ui.number(
+                    label=t("Expected total positive elevation gain (D+)"),
+                    value=_display_ascent_value(),
+                    on_change=_on_ascent_change,
+                    min=0,
+                    precision=0,
+                    step=1,
+                    suffix=get_elevation_unit(),
+                )
+                .props(ASCENT_INTEGER_INPUT_PROPS)
+                .classes(ASCENT_INPUT_CLASSES)
+            )
             number.on(
                 "beforeinput",
                 js_handler=(
@@ -451,6 +456,7 @@ def render_performance_predictions_tab() -> None:
                     "event.preventDefault(); }"
                 ),
             )
+            number.on("keydown.enter", calculate_performance_predictions)
             number.bind_enabled_from(state, "file_loaded")
             ui.button(t("Calculate"), on_click=calculate_performance_predictions).bind_enabled_from(
                 state, "performance_predictions_loading", backward=lambda loading: not loading
@@ -461,8 +467,6 @@ def render_performance_predictions_tab() -> None:
 
 @ui.refreshable
 def _render_prediction_feedback() -> None:
-    if state.performance_predictions_input_error:
-        ui.label(t("Expected ascent must be a non-negative integer.")).classes(LABEL_MUTED_CLASSES)
     if state.performance_predictions_stale and not state.performance_predictions_loading:
         ui.label(
             t("Results are out of date. Select Calculate to apply the current D+ and date range.")
@@ -493,13 +497,13 @@ def _render_prediction_results() -> None:
     latest_effort = state.performance_predictions_latest_effort
     ui.label(
         t(
-            "Analysis cutoff (UTC): {date}",
+            "Analysis cutoff: {date}",
             date=format_date_label(analysis_date) if analysis_date is not None else t("No data"),
         )
     ).classes(LABEL_MUTED_CLASSES)
     ui.label(
         t(
-            "Latest relevant effort (UTC): {date}",
+            "Latest relevant effort: {date}",
             date=format_date_label(latest_effort) if latest_effort is not None else t("No data"),
         )
     ).classes(LABEL_MUTED_CLASSES)
@@ -542,46 +546,36 @@ def _render_prediction_results() -> None:
 
 
 def _render_methodology() -> None:
+    notes = [
+        t(
+            "Recent pace baseline projects recency-weighted segment pace; median Riegel "
+            "uses the weighted median of segment projections."
+        ),
+        t(
+            "Riegel p10 is a fast scenario, not a guaranteed or automatically best prediction. "
+            "VDOT-style and Critical Speed are experimental candidate models."
+        ),
+        t(
+            "Segment heart-rate-conditioned pace requires heart-rate samples attached to GPS "
+            "segment points; workout-average heart rate is never substituted."
+        ),
+        t(
+            "Only completed running workouts with sufficient GPS coverage contribute. "
+            "Fast training segments are not proof of an all-out effort."
+        ),
+        t(
+            "All eligible history before the analysis date is retained and recency-weighted. "
+            "The start of the selected date range does not discard older evidence."
+        ),
+        t(
+            "Older exports do not measure current condition in real time. Weather is not "
+            "corrected, and total ascent cannot describe a full course profile."
+        ),
+        t(
+            "The D+ adjustment is experimental and depends on sufficient comparable ascent "
+            "evidence; extrapolated or unavailable cells are shown explicitly."
+        ),
+        t("Expected ascent must be a non-negative integer."),
+    ]
     with ui.expansion(t("Methods, evidence, and limitations"), icon="info"):
-        ui.label(
-            t(
-                "Recent pace baseline projects recency-weighted segment pace; median Riegel "
-                "uses the weighted median of segment projections."
-            )
-        )
-        ui.label(
-            t(
-                "Riegel p10 is a fast scenario, not a guaranteed or automatically best prediction. "
-                "VDOT-style and Critical Speed are experimental candidate models."
-            )
-        )
-        ui.label(
-            t(
-                "Segment heart-rate-conditioned pace requires heart-rate samples attached to GPS "
-                "segment points; workout-average heart rate is never substituted."
-            )
-        )
-        ui.label(
-            t(
-                "Only completed running workouts with sufficient GPS coverage contribute. "
-                "Fast training segments are not proof of an all-out effort."
-            )
-        )
-        ui.label(
-            t(
-                "All eligible history before the analysis date is retained and recency-weighted. "
-                "The start of the selected date range does not discard older evidence."
-            )
-        )
-        ui.label(
-            t(
-                "Older exports do not measure current condition in real time. Weather is not "
-                "corrected, and total ascent cannot describe a full course profile."
-            )
-        )
-        ui.label(
-            t(
-                "The D+ adjustment is experimental and depends on sufficient comparable ascent "
-                "evidence; extrapolated or unavailable cells are shown explicitly."
-            )
-        )
+        ui.markdown("\n".join(f"- {note}" for note in notes))

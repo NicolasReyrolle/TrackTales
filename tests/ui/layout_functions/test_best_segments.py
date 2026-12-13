@@ -647,8 +647,10 @@ def test_render_body_tab_change_to_running_schedules_async_load(
     def _tab_factory(name: str, _label: str) -> DummyTab:
         return DummyTab(name)
 
+    monkeypatch.setattr(state, "file_loaded", True)
     with ExitStack() as stack:
         monkeypatch.setattr(layout, "render_best_segments_tab", MagicMock())
+        monkeypatch.setattr(layout, "render_performance_predictions_tab", MagicMock())
         stack.enter_context(patch("ui.layout.ui.row", return_value=DummyContext()))
         stack.enter_context(patch("ui.layout.ui.input", return_value=DummyComponent()))
         stack.enter_context(patch("ui.layout.ui.button", return_value=DummyComponent()))
@@ -683,19 +685,54 @@ def test_render_body_tab_change_to_running_schedules_async_load(
         assert on_change is not None
         on_change(SimpleNamespace(value=SimpleNamespace(name="running")))
 
-    # Running tab schedules tab refresh plus the CP/W' loader.
+    # Running Statistics schedules the tab refresh plus the CP/W' loader.
     assert create_task_mock.call_count == 2
 
 
 def test_best_segments_tab_change_schedules_async_load(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Selecting the dedicated best-segments tab should schedule its loader."""
-    monkeypatch.setattr(state, "selected_main_tab", "summary")
+    """Selecting the nested best-segments tab should schedule its loader."""
+    monkeypatch.setattr(state, "selected_main_tab", "running")
+    monkeypatch.setattr(state, "file_loaded", True)
     with patch("ui.layout.schedule_best_segments_load") as load_mock:
-        layout._handle_main_tab_change("best_segments")
+        layout._handle_running_tab_change("best_segments")
 
     load_mock.assert_called_once_with()
+
+
+def test_performance_predictions_subtab_refreshes_and_schedules_load(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Selecting the nested prediction tab displays it and starts its initial load."""
+    monkeypatch.setattr(state, "selected_main_tab", "running")
+    monkeypatch.setattr(state, "file_loaded", True)
+
+    with (
+        patch("ui.layout.render_performance_predictions_tab.refresh") as refresh_mock,
+        patch("ui.layout.schedule_performance_predictions_load") as load_mock,
+    ):
+        layout._handle_running_tab_change("performance_predictions")
+
+    assert state.selected_running_tab == "performance_predictions"
+    refresh_mock.assert_called_once_with()
+    load_mock.assert_called_once_with()
+
+
+def test_invalid_running_subtab_falls_back_to_statistics_without_loaded_file(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(state, "file_loaded", False)
+    monkeypatch.setattr(state, "selected_running_tab", "best_segments")
+    with (
+        patch("ui.layout.schedule_selected_tab_refresh") as refresh,
+        patch("ui.layout.schedule_health_data_load") as load,
+    ):
+        layout._handle_running_tab_change("invalid")
+
+    assert state.selected_running_tab == "statistics"
+    refresh.assert_not_called()
+    load.assert_not_called()
 
 
 def _make_render_body_stubs() -> tuple[list[DummyTabs], list[dict[str, Any]], SimpleNamespace]:
@@ -732,12 +769,16 @@ def _dummy_tab_factory(name: str, _label: str) -> DummyTab:
     return DummyTab(name)
 
 
-def test_render_body_initializes_tabs_from_state(monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize("selected_tab", ["activities", "running"])
+def test_render_body_initializes_tabs_from_state(
+    monkeypatch: pytest.MonkeyPatch, selected_tab: str
+) -> None:
     """render_body() should restore the previously selected tab from state, not force 'summary'."""
     tabs_created, tab_panels_calls, fake_app = _make_render_body_stubs()
     tab_panels_factory = _make_tab_panels_factory(tab_panels_calls)
 
-    monkeypatch.setattr(state, "selected_main_tab", "activities")
+    monkeypatch.setattr(state, "selected_main_tab", selected_tab)
+    monkeypatch.setattr(state, "selected_running_tab", "statistics")
 
     with (
         patch("ui.layout.ui.row", return_value=DummyContext()),
@@ -755,18 +796,27 @@ def test_render_body_initializes_tabs_from_state(monkeypatch: pytest.MonkeyPatch
         patch("ui.layout.render_trends_tab"),
         patch("ui.layout.render_health_data_tab"),
         patch("ui.layout.render_running_tab"),
+        patch("ui.layout.render_performance_predictions_tab"),
         patch("ui.layout.render_workout_table"),
         patch("ui.layout.render_best_segments_tab"),
         patch("ui.layout.render_distance_range_selector"),
         patch("ui.layout.render_duration_range_selector"),
+        patch("ui.layout._handle_running_tab_change") as running_change,
     ):
         layout.render_body()
 
     assert tabs_created
-    assert tabs_created[0].value == "activities"
-    assert "best_segments" in layout._MAIN_TABS
+    assert tabs_created[0].value == selected_tab
+    assert "best_segments" not in layout._MAIN_TABS
+    assert "best_segments" in layout._RUNNING_TABS
+    assert len(tabs_created) == 2
+    assert tabs_created[1].value == "statistics"
     assert tab_panels_calls
-    assert tab_panels_calls[0]["kwargs"].get("value") == "activities"
+    assert tab_panels_calls[0]["kwargs"].get("value") == selected_tab
+    if selected_tab == "running":
+        running_change.assert_called_once_with("statistics")
+    else:
+        running_change.assert_not_called()
 
 
 def test_render_body_defaults_tabs_to_summary_when_state_empty(
@@ -794,6 +844,7 @@ def test_render_body_defaults_tabs_to_summary_when_state_empty(
         patch("ui.layout.render_trends_tab"),
         patch("ui.layout.render_health_data_tab"),
         patch("ui.layout.render_running_tab"),
+        patch("ui.layout.render_performance_predictions_tab"),
         patch("ui.layout.render_workout_table"),
         patch("ui.layout.render_best_segments_tab"),
         patch("ui.layout.render_distance_range_selector"),
@@ -803,6 +854,7 @@ def test_render_body_defaults_tabs_to_summary_when_state_empty(
 
     assert tabs_created
     assert tabs_created[0].value == "summary"
-    assert "best_segments" in layout._MAIN_TABS
+    assert "best_segments" not in layout._MAIN_TABS
+    assert "best_segments" in layout._RUNNING_TABS
     assert tab_panels_calls
     assert tab_panels_calls[0]["kwargs"].get("value") == "summary"

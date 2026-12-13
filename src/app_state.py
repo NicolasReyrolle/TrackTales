@@ -7,6 +7,7 @@ from typing import Any, cast
 from nicegui import app, ui
 
 from i18n import DEFAULT_LANGUAGE as DEFAULT_LANGUAGE  # re-export alongside unit-system defaults
+from logic.race_time_evaluator import RaceEvaluation
 from logic.records_by_type import RecordsByType
 from logic.workout_manager import WorkoutManager
 
@@ -168,6 +169,20 @@ class AppState:
         self.health_data_task: asyncio.Task[None] | None = None
         self.tab_refresh_task: asyncio.Task[None] | None = None
         self.selected_main_tab: str = "summary"
+        self.selected_running_tab: str = "statistics"
+
+        self.performance_predictions: dict[int, RaceEvaluation] | None = None
+        self.performance_predictions_loaded: bool = False
+        self.performance_predictions_loading: bool = False
+        self.performance_predictions_stale: bool = False
+        self.performance_predictions_error: str = ""
+        self.performance_predictions_input_error: str = ""
+        self.performance_predictions_expected_ascent_m: float | None = 0.0
+        self.performance_predictions_applied_ascent_m: float | None = None
+        self.performance_predictions_analysis_date: datetime | None = None
+        self.performance_predictions_latest_effort: datetime | None = None
+        self.performance_predictions_task: asyncio.Task[None] | None = None
+        self.performance_predictions_generation: int = 0
 
         self.selected_activity_type: str = "All"
         self.activity_options: list[str] = ["All"]

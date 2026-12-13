@@ -23,6 +23,12 @@ ROW_FULL_ITEMS_CLASSES = "w-full items-center"
 #: Full-width row with children centred both axes and a horizontal gap.
 ROW_CENTERED_CLASSES = "w-full justify-center gap-4"
 
+#: Full-width prediction column with centred content, text and consistent spacing.
+PERFORMANCE_PREDICTIONS_COLUMN_CLASSES = "w-full gap-4 items-center text-center"
+
+#: Full-width markdown content with left-aligned text.
+MARKDOWN_LEFT_CLASSES = "w-full text-left"
+
 #: Full-width row for warning badges; wraps on narrow screens.
 ROW_WARNING_CLASSES = "w-full items-center justify-center gap-2 flex-wrap"
 
@@ -61,6 +67,12 @@ INPUT_MEDIUM_CLASSES = "w-50"
 
 #: Small-width input (e.g. activity-type select).
 INPUT_SMALL_CLASSES = "w-40"
+
+#: Request a numeric keyboard for the non-negative integer ascent input.
+ASCENT_INTEGER_INPUT_PROPS = "inputmode=numeric"
+
+#: Width wide enough for the full D+ field label.
+ASCENT_INPUT_CLASSES = "min-w-[22rem]"
 
 #: Row containing a date range input and its popup picker.
 DATE_ROW_CLASSES = "items-center gap-2"

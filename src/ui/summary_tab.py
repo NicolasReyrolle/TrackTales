@@ -7,6 +7,66 @@ from nicegui import ui
 
 from app_state import state
 from i18n import t
+from ui.helpers import (
+    format_date_label,
+    format_duration_label,
+    format_float,
+    format_hours_minutes_from_seconds,
+    format_integer,
+    parse_float,
+)
+
+
+def _record_tooltip(details: dict[str, Any], language_code: str) -> str:
+    date_value = details.get("date")
+    date_str = format_date_label(date_value, language_code) if date_value is not None else None
+    duration_float = parse_float(details.get("duration"))
+    duration_str = format_duration_label(duration_float) if duration_float is not None else None
+    return date_str or duration_str or t("No data")
+
+
+def set_longest_metric_from_details(
+    metric_key: str,
+    details: dict[str, Any] | None,
+    language_code: str,
+    details_value_key: str = "distance",
+    value_divisor: float = 1.0,
+    decimal_places: int = 1,
+    round_to_int: bool = False,
+    display_as_hours_minutes: bool = False,
+) -> None:
+    """Set one personal-record metric display/tooltip from details."""
+    metrics: dict[str, int | float] = state.metrics
+    metrics_display: dict[str, str] = state.metrics_display
+    metrics_tooltip: dict[str, str] = state.metrics_tooltip
+    metrics_workout_index: dict[str, object | None] = state.metrics_workout_index
+    metrics[metric_key] = 0.0
+    metrics_display[metric_key] = format_float(0.0)
+    metrics_workout_index[metric_key] = None
+
+    if details is None:
+        metrics_tooltip[metric_key] = t("No data")
+        return
+
+    if value_divisor == 0:
+        raise ValueError(f"value_divisor must not be zero for metric '{metric_key}'")
+
+    value_float = parse_float(details.get(details_value_key)) or 0.0
+    value_for_display = value_float / value_divisor
+    metrics_workout_index[metric_key] = details.get("workout_index")
+
+    if display_as_hours_minutes:
+        metrics[metric_key] = value_float
+        metrics_display[metric_key] = format_hours_minutes_from_seconds(value_float)
+    elif round_to_int:
+        rounded_value = int(round(value_for_display))
+        metrics[metric_key] = rounded_value
+        metrics_display[metric_key] = format_integer(rounded_value)
+    else:
+        metrics[metric_key] = value_for_display
+        metrics_display[metric_key] = format_float(value_for_display, decimal_places=decimal_places)
+
+    metrics_tooltip[metric_key] = _record_tooltip(details, language_code)
 
 
 def render_summary_tab(

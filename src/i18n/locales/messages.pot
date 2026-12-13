@@ -4,16 +4,22 @@
 #
 msgid ""
 msgstr ""
-"Project-Id-Version: tracktales v2026.11.3\n"
+"Project-Id-Version: tracktales v2026.12.4\n"
 "Report-Msgid-Bugs-To: 405928+NicolasReyrolle@users.noreply.github.com\n"
-"POT-Creation-Date: 2026-12-01 19:50+0100\n"
+"POT-Creation-Date: 2026-12-13 11:46+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=utf-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"Generated-By: Babel 2.18.0\n"
+"Generated-By: Babel 2.19.0\n"
+
+msgid "10 km"
+msgstr ""
+
+msgid "5 km"
+msgstr ""
 
 msgid "Active Recovery"
 msgstr ""
@@ -42,10 +48,20 @@ msgstr ""
 msgid "All available dates"
 msgstr ""
 
+msgid ""
+"All eligible history before the analysis date is retained and recency-"
+"weighted. The start of the selected date range does not discard older "
+"evidence."
+msgstr ""
+
 msgid "Altitude"
 msgstr ""
 
 msgid "AmericanFootball"
+msgstr ""
+
+#, python-brace-format
+msgid "Analysis cutoff: {date}"
 msgstr ""
 
 msgid "Analytics Dashboard"
@@ -55,6 +71,11 @@ msgid "Analytics report (Markdown)"
 msgstr ""
 
 msgid "Apple Health export file"
+msgstr ""
+
+msgid ""
+"Applies the Riegel formula to each segment, then takes the weighted "
+"median."
 msgstr ""
 
 msgid "Apr"
@@ -153,6 +174,12 @@ msgstr ""
 msgid "Butterfly"
 msgstr ""
 
+msgid "Calculate"
+msgstr ""
+
+msgid "Calculating performance predictions..."
+msgstr ""
+
 msgid "Calories"
 msgstr ""
 
@@ -177,6 +204,9 @@ msgstr ""
 msgid "CoreTraining"
 msgstr ""
 
+msgid "Could not calculate predictions. See the application log for details."
+msgstr ""
+
 msgid "Count"
 msgstr ""
 
@@ -187,6 +217,9 @@ msgid "Cricket"
 msgstr ""
 
 msgid "Critical Power (CP) over time"
+msgstr ""
+
+msgid "Critical Speed"
 msgstr ""
 
 msgid "CrossCountrySkiing"
@@ -287,6 +320,14 @@ msgstr ""
 msgid "Elevation by activity"
 msgstr ""
 
+msgid ""
+"Elevation calibration requires more variation in ascent relative to "
+"distance."
+msgstr ""
+
+msgid "Elevation extrapolation"
+msgstr ""
+
 msgid "Elevation vs Pace"
 msgstr ""
 
@@ -304,6 +345,19 @@ msgid "Error parsing file: {error}"
 msgstr ""
 
 msgid "Estimated from overlapping power intervals"
+msgstr ""
+
+#, python-brace-format
+msgid "Evidence: {count} qualifying efforts"
+msgstr ""
+
+msgid "Expected ascent must be a non-negative integer."
+msgstr ""
+
+msgid "Expected total positive elevation gain (D+)"
+msgstr ""
+
+msgid "Experimental D+ adjustment enabled"
 msgstr ""
 
 msgid "Export data"
@@ -330,6 +384,9 @@ msgstr ""
 msgid "FitnessGaming"
 msgstr ""
 
+msgid "Fits critical speed and D-prime from segments at varied distances."
+msgstr ""
+
 msgid "Flexibility"
 msgstr ""
 
@@ -348,6 +405,9 @@ msgstr ""
 msgid "FunctionalStrengthTraining"
 msgstr ""
 
+msgid "GPS-segment method"
+msgstr ""
+
 msgid "Golf"
 msgstr ""
 
@@ -355,6 +415,9 @@ msgid "Gymnastics"
 msgstr ""
 
 msgid "HR Max (Active)"
+msgstr ""
+
+msgid "Half marathon (21,097 m)"
 msgstr ""
 
 msgid "Half-marathon"
@@ -399,6 +462,11 @@ msgstr ""
 msgid "Increasing"
 msgstr ""
 
+msgid ""
+"Indicative estimates from imported running GPS segments; they are not "
+"validated race-time guarantees."
+msgstr ""
+
 msgid "Initializing..."
 msgstr ""
 
@@ -406,6 +474,9 @@ msgid "Insights"
 msgstr ""
 
 msgid "Insufficient data"
+msgstr ""
+
+msgid "Insufficient qualifying GPS-segment evidence for this distance."
 msgstr ""
 
 msgid "Intervals"
@@ -445,6 +516,10 @@ msgid "Language"
 msgstr ""
 
 msgid "Lap Length"
+msgstr ""
+
+#, python-brace-format
+msgid "Latest relevant effort: {date}"
 msgstr ""
 
 msgid "Load"
@@ -489,6 +564,9 @@ msgstr ""
 msgid "Marathon"
 msgstr ""
 
+msgid "Marathon (42,195 m)"
+msgstr ""
+
 msgid "March"
 msgstr ""
 
@@ -499,6 +577,9 @@ msgid "May"
 msgstr ""
 
 msgid "Measured from segment samples"
+msgstr ""
+
+msgid "Methods, evidence, and limitations"
 msgstr ""
 
 msgid "Metric"
@@ -514,6 +595,9 @@ msgid "MixedCardio"
 msgstr ""
 
 msgid "MixedMetabolicCardioTraining"
+msgstr ""
+
+msgid "Model extrapolation"
 msgstr ""
 
 msgid "Mon"
@@ -543,7 +627,13 @@ msgstr ""
 msgid "No activity-specific data available."
 msgstr ""
 
+msgid "No adjusted estimate is available for this method and distance."
+msgstr ""
+
 msgid "No data"
+msgstr ""
+
+msgid "No evaluation is available."
 msgstr ""
 
 msgid "No file selected"
@@ -576,6 +666,16 @@ msgstr ""
 msgid "October"
 msgstr ""
 
+msgid ""
+"Older exports do not measure current condition in real time. Weather is "
+"not corrected, and total ascent cannot describe a full course profile."
+msgstr ""
+
+msgid ""
+"Only completed running workouts with sufficient GPS coverage contribute. "
+"Fast training segments are not proof of an all-out effort."
+msgstr ""
+
 msgid "Open Water"
 msgstr ""
 
@@ -600,6 +700,9 @@ msgstr ""
 msgid "PaddleSports"
 msgstr ""
 
+msgid "Performance predictions"
+msgstr ""
+
 msgid "Periods"
 msgstr ""
 
@@ -616,6 +719,9 @@ msgid "Please select an Apple Health export file first."
 msgstr ""
 
 msgid "Pool"
+msgstr ""
+
+msgid "Predicts race time from the weighted-median VDOT estimate."
 msgstr ""
 
 msgid "PreparationAndRecovery"
@@ -640,6 +746,9 @@ msgstr ""
 msgid "Rank: {rank} of {total}"
 msgstr ""
 
+msgid "Recent pace baseline"
+msgstr ""
+
 msgid "Records per page:"
 msgstr ""
 
@@ -649,10 +758,31 @@ msgstr ""
 msgid "Recovery recommendation:"
 msgstr ""
 
+msgid ""
+"Requires enough distinct GPS-segment distances and workouts within its "
+"extrapolation limit."
+msgstr ""
+
+msgid ""
+"Requires valid heart-rate observations on GPS segments; workout-average "
+"HR is not substituted."
+msgstr ""
+
 msgid "Rest"
 msgstr ""
 
 msgid "Resting HR frequency over time"
+msgstr ""
+
+msgid ""
+"Results are out of date. Select Calculate to apply the current D+ and "
+"date range."
+msgstr ""
+
+msgid "Riegel (median)"
+msgstr ""
+
+msgid "Riegel p10"
 msgstr ""
 
 msgid "Route"
@@ -678,6 +808,12 @@ msgid "Sat"
 msgstr ""
 
 msgid "Saturday"
+msgstr ""
+
+msgid "Scales the weighted-median recent segment pace to the target distance."
+msgstr ""
+
+msgid "Segment heart-rate-conditioned pace"
 msgstr ""
 
 msgid "Select an Apple Health export file..."
@@ -725,6 +861,9 @@ msgstr ""
 msgid "Start"
 msgstr ""
 
+msgid "Statistics"
+msgstr ""
+
 msgid "Step Count"
 msgstr ""
 
@@ -762,6 +901,33 @@ msgid "Temperature"
 msgstr ""
 
 msgid "Tennis"
+msgstr ""
+
+msgid ""
+"The D+ adjustment is experimental and depends on sufficient comparable "
+"ascent evidence; extrapolated or unavailable cells are shown explicitly."
+msgstr ""
+
+msgid "The D+ adjustment is outside the range supported by the evidence."
+msgstr ""
+
+msgid "The D+ calibration produced an invalid result."
+msgstr ""
+
+msgid "The available distance evidence exceeds this method's extrapolation limit."
+msgstr ""
+
+msgid "The experimental D+ calibration is unavailable."
+msgstr ""
+
+msgid ""
+"The experimental D+ model lacks sufficient valid ascent calibration "
+"evidence."
+msgstr ""
+
+msgid ""
+"The selected range's end sets the cutoff in export-local dates; its start"
+" does not exclude earlier history."
 msgstr ""
 
 msgid ""
@@ -814,6 +980,10 @@ msgstr ""
 msgid "Tuesday"
 msgstr ""
 
+#, python-brace-format
+msgid "Unavailable: {reason}"
+msgstr ""
+
 msgid "UnderwaterDiving"
 msgstr ""
 
@@ -823,7 +993,18 @@ msgstr ""
 msgid "Unknown"
 msgstr ""
 
+msgid ""
+"Uses heart rates measured on GPS segments to estimate pace at target "
+"effort."
+msgstr ""
+
+msgid "Uses the recency-weighted 10th percentile of Riegel projections."
+msgstr ""
+
 msgid "Using workout average power fallback"
+msgstr ""
+
+msgid "VDOT-style"
 msgstr ""
 
 msgid "VO2 Max over time"
@@ -892,9 +1073,6 @@ msgid "from"
 msgstr ""
 
 msgid "of"
-msgstr ""
-
-msgid "stroke"
 msgstr ""
 
 msgid "to"

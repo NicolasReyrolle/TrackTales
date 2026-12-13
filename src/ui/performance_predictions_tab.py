@@ -24,7 +24,6 @@ from ui.css import (
     ASCENT_INPUT_CLASSES,
     ASCENT_INTEGER_INPUT_PROPS,
     LABEL_MUTED_CLASSES,
-    LABEL_SECTION_CLASSES,
     PERFORMANCE_PREDICTIONS_COLUMN_CLASSES,
     ROW_LOADING_CLASSES,
     WARNING_BADGE_CLASSES,
@@ -413,7 +412,6 @@ def render_performance_predictions_tab() -> None:
         return
 
     with ui.column().classes(PERFORMANCE_PREDICTIONS_COLUMN_CLASSES):
-        ui.label(t("Performance predictions")).classes(LABEL_SECTION_CLASSES)
         ui.label(
             t(
                 "Indicative estimates from imported running GPS segments; they are not "
@@ -499,13 +497,17 @@ def _render_prediction_results() -> None:
         ui.label(
             t(
                 "Analysis cutoff: {date}",
-                date=format_date_label(analysis_date) if analysis_date is not None else t("No data"),
+                date=format_date_label(analysis_date)
+                if analysis_date is not None
+                else t("No data"),
             )
         ).classes(LABEL_MUTED_CLASSES)
         ui.label(
             t(
                 "Latest relevant effort: {date}",
-                date=format_date_label(latest_effort) if latest_effort is not None else t("No data"),
+                date=format_date_label(latest_effort)
+                if latest_effort is not None
+                else t("No data"),
             )
         ).classes(LABEL_MUTED_CLASSES)
     ui.label(

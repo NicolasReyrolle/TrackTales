@@ -495,18 +495,19 @@ def _render_prediction_results() -> None:
 
     analysis_date = state.performance_predictions_analysis_date
     latest_effort = state.performance_predictions_latest_effort
-    ui.label(
-        t(
-            "Analysis cutoff: {date}",
-            date=format_date_label(analysis_date) if analysis_date is not None else t("No data"),
-        )
-    ).classes(LABEL_MUTED_CLASSES)
-    ui.label(
-        t(
-            "Latest relevant effort: {date}",
-            date=format_date_label(latest_effort) if latest_effort is not None else t("No data"),
-        )
-    ).classes(LABEL_MUTED_CLASSES)
+    with ui.row().classes("items-center gap-4"):
+        ui.label(
+            t(
+                "Analysis cutoff: {date}",
+                date=format_date_label(analysis_date) if analysis_date is not None else t("No data"),
+            )
+        ).classes(LABEL_MUTED_CLASSES)
+        ui.label(
+            t(
+                "Latest relevant effort: {date}",
+                date=format_date_label(latest_effort) if latest_effort is not None else t("No data"),
+            )
+        ).classes(LABEL_MUTED_CLASSES)
     ui.label(
         t(
             "The selected range's end sets the cutoff in export-local dates; "

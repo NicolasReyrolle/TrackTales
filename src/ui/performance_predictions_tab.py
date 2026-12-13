@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from dataclasses import dataclass
 from datetime import UTC, datetime, time, timedelta
 from math import isfinite
 from typing import Any
@@ -151,17 +152,21 @@ def _analysis_context(
     return cutoff, latest
 
 
-def _unadjusted_estimate(
-    evaluation: RaceEvaluation, method: str
-) -> tuple[RaceEstimate | None, str | None, bool]:
+@dataclass
+class _CellResult:
+    estimate: RaceEstimate | None
+    reason: str | None
+    elevation_extrapolated: bool
+    elevation_unavailable: bool
+
+
+def _unadjusted_estimate(evaluation: RaceEvaluation, method: str) -> _CellResult:
     estimate = evaluation.estimates.get(method)
     reason = evaluation.limitations[-1] if evaluation.limitations else None
-    return estimate, None if estimate is not None else reason, False
+    return _CellResult(estimate, None if estimate is not None else reason, False, False)
 
 
-def _estimate_for_cell(
-    evaluation: RaceEvaluation, method: str, adjusted: bool
-) -> tuple[RaceEstimate | None, str | None, bool, bool]:
+def _estimate_for_cell(evaluation: RaceEvaluation, method: str, adjusted: bool) -> _CellResult:
     elevation = evaluation.elevation
     elevation_extrapolated = (
         adjusted
@@ -172,24 +177,21 @@ def _estimate_for_cell(
     if not adjusted:
         method_reason = evaluation.unavailable_estimates.get(method)
         if method_reason is not None:
-            return None, method_reason, False, False
-        return (*_unadjusted_estimate(evaluation, method), False)
+            return _CellResult(None, method_reason, False, False)
+        return _unadjusted_estimate(evaluation, method)
     if evaluation.status == "insufficient" and not evaluation.estimates:
         reason = evaluation.limitations[-1] if evaluation.limitations else None
-        return None, reason, elevation_extrapolated, False
+        return _CellResult(None, reason, elevation_extrapolated, False)
 
     if elevation is None or elevation.status != "available":
         reason = elevation.reason if elevation is not None else "Elevation adjustment unavailable."
-        return None, reason, False, True
+        return _CellResult(None, reason, False, True)
     estimate = elevation.adjusted_estimates.get(method)
     if estimate is None:
-        return (
-            None,
-            "No adjusted estimate is available for this method.",
-            elevation_extrapolated,
-            False,
+        return _CellResult(
+            None, "No adjusted estimate is available for this method.", elevation_extrapolated, False
         )
-    return estimate, None, elevation_extrapolated, False
+    return _CellResult(estimate, None, elevation_extrapolated, False)
 
 
 def _elevation_unavailable_explanation(reason: str | None) -> str:
@@ -231,26 +233,24 @@ def _unavailable_explanation(method: str, reason: str | None, adjusted: bool) ->
 
 
 def _format_cell(evaluation: RaceEvaluation, method: str, adjusted: bool) -> tuple[str, str]:
-    estimate, reason, elevation_extrapolated, elevation_unavailable = _estimate_for_cell(
-        evaluation, method, adjusted
-    )
-    if estimate is None:
+    cell = _estimate_for_cell(evaluation, method, adjusted)
+    if cell.estimate is None:
         explanation = (
-            _elevation_unavailable_explanation(reason)
-            if elevation_unavailable
-            else _unavailable_explanation(method, reason, adjusted)
+            _elevation_unavailable_explanation(cell.reason)
+            if cell.elevation_unavailable
+            else _unavailable_explanation(method, cell.reason, adjusted)
         )
         details = [t("Unavailable: {reason}", reason=explanation)]
-        if elevation_extrapolated:
+        if cell.elevation_extrapolated:
             details.append(t("Elevation extrapolation"))
         return "-", " | ".join(details)
 
     details = [t("Evidence: {count} qualifying efforts", count=str(evaluation.evidence_count))]
-    if estimate.extrapolated:
+    if cell.estimate.extrapolated:
         details.append(t("Model extrapolation"))
-    if elevation_extrapolated:
+    if cell.elevation_extrapolated:
         details.append(t("Elevation extrapolation"))
-    return format_duration_label(estimate.predicted_seconds), " | ".join(details)
+    return format_duration_label(cell.estimate.predicted_seconds), " | ".join(details)
 
 
 def _build_table_rows(

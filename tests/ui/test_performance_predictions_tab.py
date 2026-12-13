@@ -367,6 +367,10 @@ def test_stale_warning_not_shown_during_calculation(
     monkeypatch.setattr(state, "performance_predictions_error", "")
     with (
         patch("ui.performance_predictions_tab.ui") as mocked_ui,
+        patch(
+            "ui.performance_predictions_tab._render_prediction_feedback",
+            side_effect=predictions._render_prediction_feedback.func,
+        ),
         patch("ui.performance_predictions_tab._render_methodology"),
     ):
         predictions.render_performance_predictions_tab.func()
@@ -641,7 +645,11 @@ def test_methodology_is_translated_markdown_bullets_with_ascent_rule() -> None:
 def test_enter_in_ascent_field_triggers_calculation(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(state, "selected_main_tab", "running")
     monkeypatch.setattr(state, "selected_running_tab", "performance_predictions")
-    with patch("ui.performance_predictions_tab.ui") as ui:
+    with (
+        patch("ui.performance_predictions_tab.ui") as ui,
+        patch("ui.performance_predictions_tab._render_prediction_feedback"),
+        patch("ui.performance_predictions_tab._render_methodology"),
+    ):
         predictions.render_performance_predictions_tab.func()
 
     ui.number.return_value.props.return_value.classes.return_value.on.assert_any_call(
@@ -829,7 +837,13 @@ def test_render_prediction_tab_shows_results_errors_and_method_notes(
     monkeypatch.setattr(state, "performance_predictions_stale", False)
     monkeypatch.setattr(state, "performance_predictions_loading", False)
 
-    with patch("ui.performance_predictions_tab.ui") as ui:
+    with (
+        patch("ui.performance_predictions_tab.ui") as ui,
+        patch(
+            "ui.performance_predictions_tab._render_prediction_feedback",
+            side_effect=predictions._render_prediction_feedback.func,
+        ),
+    ):
         predictions.render_performance_predictions_tab.func()
 
     labels = [call.args[0] for call in ui.label.call_args_list]

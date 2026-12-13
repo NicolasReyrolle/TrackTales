@@ -510,13 +510,6 @@ def _render_prediction_results() -> None:
                 else t("No data"),
             )
         ).classes(LABEL_MUTED_CLASSES)
-    ui.label(
-        t(
-            "The selected range's end sets the cutoff in export-local dates; "
-            "its start does not exclude earlier history."
-        )
-    ).classes(LABEL_MUTED_CLASSES)
-
     if adjusted:
         badge = ui.badge(t("Experimental D+ adjustment enabled"))
         badge.props(WARNING_BADGE_PROPS)
@@ -569,6 +562,10 @@ def _render_methodology() -> None:
         t(
             "All eligible history before the analysis date is retained and recency-weighted. "
             "The start of the selected date range does not discard older evidence."
+        ),
+        t(
+            "The selected range's end sets the cutoff in export-local dates; "
+            "its start does not exclude earlier history."
         ),
         t(
             "Older exports do not measure current condition in real time. Weather is not "

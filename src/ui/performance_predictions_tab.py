@@ -339,7 +339,7 @@ async def calculate_performance_predictions() -> None:
             _display_ascent_value(), get_elevation_unit()
         )
     except ValueError:
-        message = t("Expected ascent must be a non-negative integer.")
+        message = t(_INVALID_ASCENT_ERROR)
         state.performance_predictions_input_error = _INVALID_ASCENT_ERROR
         ui.notify(message, type="negative")
         render_performance_predictions_tab.refresh()
@@ -575,7 +575,7 @@ def _render_methodology() -> None:
             "The D+ adjustment is experimental and depends on sufficient comparable ascent "
             "evidence; extrapolated or unavailable cells are shown explicitly."
         ),
-        t("Expected ascent must be a non-negative integer."),
+        t(_INVALID_ASCENT_ERROR),
     ]
     with ui.expansion(t("Methods, evidence, and limitations"), icon="info"):
         ui.markdown("\n".join(f"- {note}" for note in notes))

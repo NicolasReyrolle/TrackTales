@@ -189,7 +189,10 @@ def _estimate_for_cell(evaluation: RaceEvaluation, method: str, adjusted: bool) 
     estimate = elevation.adjusted_estimates.get(method)
     if estimate is None:
         return _CellResult(
-            None, "No adjusted estimate is available for this method.", elevation_extrapolated, False
+            None,
+            "No adjusted estimate is available for this method.",
+            elevation_extrapolated,
+            False,
         )
     return _CellResult(estimate, None, elevation_extrapolated, False)
 

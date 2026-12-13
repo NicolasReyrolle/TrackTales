@@ -294,6 +294,7 @@ def test_prediction_results_attach_tooltips(
         patch("ui.performance_predictions_tab.ui.table") as table,
         patch("ui.performance_predictions_tab.ui.label"),
         patch("ui.performance_predictions_tab.ui.badge") as badge,
+        patch("ui.performance_predictions_tab.ui.row"),
     ):
         predictions._render_prediction_results()
 
@@ -343,6 +344,7 @@ def test_prediction_results_display_missing_dates(monkeypatch: pytest.MonkeyPatc
     with (
         patch("ui.performance_predictions_tab.ui.table"),
         patch("ui.performance_predictions_tab.ui.label") as label,
+        patch("ui.performance_predictions_tab.ui.row"),
     ):
         predictions._render_prediction_results()
 

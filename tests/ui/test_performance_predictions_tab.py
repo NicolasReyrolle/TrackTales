@@ -56,6 +56,7 @@ def test_prediction_matrix_has_six_methods_and_four_targets() -> None:
     assert len(rows) == 6
     assert set(rows[0]) == {
         "method",
+        "method_tooltip",
         "5000",
         "10000",
         "21097",
@@ -72,6 +73,14 @@ def test_prediction_matrix_has_six_methods_and_four_targets() -> None:
         "VDOT-style",
         "Critical Speed",
         "Segment heart-rate-conditioned pace",
+    ]
+    assert [row["method_tooltip"] for row in rows] == [
+        "Scales the weighted-median recent segment pace to the target distance.",
+        "Applies the Riegel formula to each segment, then takes the weighted median.",
+        "Uses the recency-weighted 10th percentile of Riegel projections.",
+        "Predicts race time from the weighted-median VDOT estimate.",
+        "Fits critical speed and D-prime from segments at varied distances.",
+        "Uses heart rates measured on GPS segments to estimate pace at target effort.",
     ]
     assert all(row["5000"] == "20 min 34 s" for row in rows)
     assert all("Evidence: 3 qualifying efforts" in row["5000_tooltip"] for row in rows)
@@ -289,15 +298,21 @@ def test_prediction_results_attach_tooltips(
         predictions._render_prediction_results()
 
     badge.assert_not_called()
-    assert all(column["align"] == "center" for column in table.call_args.kwargs["columns"])
+    columns = table.call_args.kwargs["columns"]
+    assert columns[0]["align"] == "left"
+    assert all(column["align"] == "center" for column in columns[1:])
     slots = table.return_value.add_slot.call_args_list
     assert {call.args[0] for call in slots} == {
+        "body-cell-method",
         "body-cell-5000",
         "body-cell-10000",
         "body-cell-21097",
         "body-cell-42195",
     }
     assert all("<q-tooltip>" in call.args[1] and "_tooltip" in call.args[1] for call in slots)
+    method_slot = next(call.args[1] for call in slots if call.args[0] == "body-cell-method")
+    assert "q-icon" in method_slot
+    assert "method_tooltip" in method_slot
 
 
 def test_prediction_results_display_saved_utc_dates_and_cutoff_explanation(
@@ -308,19 +323,16 @@ def test_prediction_results_display_saved_utc_dates_and_cutoff_explanation(
     monkeypatch.setattr(state, "performance_predictions_analysis_date", datetime(2025, 1, 4, 4, 59))
     monkeypatch.setattr(state, "performance_predictions_latest_effort", datetime(2024, 12, 24, 21))
     monkeypatch.setattr(state, "date_range_text", "2026-01-01 - 2026-12-31")
-    with (
-        patch("ui.performance_predictions_tab.ui.table"),
-        patch("ui.performance_predictions_tab.ui.label") as label,
-    ):
+    with patch("ui.performance_predictions_tab.ui") as ui:
         predictions._render_prediction_results()
+        predictions._render_methodology()
 
-    labels = [call.args[0] for call in label.call_args_list]
+    labels = [call.args[0] for call in ui.label.call_args_list]
     assert "Analysis cutoff: 1/4/25" in labels
     assert "Latest relevant effort: 12/24/24" in labels
-    assert (
-        "The selected range's end sets the cutoff in export-local dates; "
-        "its start does not exclude earlier history." in labels
-    )
+    markdown = ui.markdown.call_args.args[0]
+    assert "The selected range's end sets the cutoff in export-local dates;" in markdown
+    assert "The start of the selected date range does not discard older evidence." in markdown
 
 
 def test_prediction_results_display_missing_dates(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -629,7 +641,7 @@ def test_ascent_input_shows_integer_value_and_unit(
     assert ui.number.call_args.kwargs["precision"] == 0
 
 
-def test_methodology_is_translated_markdown_bullets_with_ascent_rule() -> None:
+def test_methodology_keeps_general_notes_and_left_aligns_markdown() -> None:
     with (
         patch("i18n.core.get_language", return_value="fr"),
         patch("i18n.core._get_translation", return_value=_load_po_translation("fr")),
@@ -640,6 +652,8 @@ def test_methodology_is_translated_markdown_bullets_with_ascent_rule() -> None:
     markdown = ui.markdown.call_args.args[0]
     assert all(line.startswith("- ") for line in markdown.splitlines())
     assert "- Le D+ attendu doit être un entier positif ou nul." in markdown.splitlines()
+    assert not any("Riegel" in line or "VDOT" in line for line in markdown.splitlines())
+    ui.markdown.return_value.classes.assert_called_once_with("w-full text-left")
 
 
 def test_enter_in_ascent_field_triggers_calculation(monkeypatch: pytest.MonkeyPatch) -> None:

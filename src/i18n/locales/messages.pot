@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: tracktales v2026.12.4\n"
 "Report-Msgid-Bugs-To: 405928+NicolasReyrolle@users.noreply.github.com\n"
-"POT-Creation-Date: 2026-12-12 20:22+0100\n"
+"POT-Creation-Date: 2026-12-13 11:46+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -71,6 +71,11 @@ msgid "Analytics report (Markdown)"
 msgstr ""
 
 msgid "Apple Health export file"
+msgstr ""
+
+msgid ""
+"Applies the Riegel formula to each segment, then takes the weighted "
+"median."
 msgstr ""
 
 msgid "Apr"
@@ -377,6 +382,9 @@ msgid "Fishing"
 msgstr ""
 
 msgid "FitnessGaming"
+msgstr ""
+
+msgid "Fits critical speed and D-prime from segments at varied distances."
 msgstr ""
 
 msgid "Flexibility"
@@ -713,6 +721,9 @@ msgstr ""
 msgid "Pool"
 msgstr ""
 
+msgid "Predicts race time from the weighted-median VDOT estimate."
+msgstr ""
+
 msgid "PreparationAndRecovery"
 msgstr ""
 
@@ -736,11 +747,6 @@ msgid "Rank: {rank} of {total}"
 msgstr ""
 
 msgid "Recent pace baseline"
-msgstr ""
-
-msgid ""
-"Recent pace baseline projects recency-weighted segment pace; median "
-"Riegel uses the weighted median of segment projections."
 msgstr ""
 
 msgid "Records per page:"
@@ -779,12 +785,6 @@ msgstr ""
 msgid "Riegel p10"
 msgstr ""
 
-msgid ""
-"Riegel p10 is a fast scenario, not a guaranteed or automatically best "
-"prediction. VDOT-style and Critical Speed are experimental candidate "
-"models."
-msgstr ""
-
 msgid "Route"
 msgstr ""
 
@@ -810,12 +810,10 @@ msgstr ""
 msgid "Saturday"
 msgstr ""
 
-msgid "Segment heart-rate-conditioned pace"
+msgid "Scales the weighted-median recent segment pace to the target distance."
 msgstr ""
 
-msgid ""
-"Segment heart-rate-conditioned pace requires heart-rate samples attached "
-"to GPS segment points; workout-average heart rate is never substituted."
+msgid "Segment heart-rate-conditioned pace"
 msgstr ""
 
 msgid "Select an Apple Health export file..."
@@ -993,6 +991,14 @@ msgid "Units"
 msgstr ""
 
 msgid "Unknown"
+msgstr ""
+
+msgid ""
+"Uses heart rates measured on GPS segments to estimate pace at target "
+"effort."
+msgstr ""
+
+msgid "Uses the recency-weighted 10th percentile of Riegel projections."
 msgstr ""
 
 msgid "Using workout average power fallback"

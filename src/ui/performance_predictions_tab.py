@@ -25,6 +25,7 @@ from ui.css import (
     ASCENT_INPUT_CLASSES,
     ASCENT_INTEGER_INPUT_PROPS,
     LABEL_MUTED_CLASSES,
+    MARKDOWN_LEFT_CLASSES,
     PERFORMANCE_PREDICTIONS_COLUMN_CLASSES,
     ROW_LOADING_CLASSES,
     WARNING_BADGE_CLASSES,
@@ -57,6 +58,22 @@ def _method_label(method: str) -> str:
         "segment_heart_rate": t("Segment heart-rate-conditioned pace"),
     }
     return labels[method]
+
+
+def _method_tooltip(method: str) -> str:
+    descriptions = {
+        "recent_pace_baseline": t(
+            "Scales the weighted-median recent segment pace to the target distance."
+        ),
+        "riegel": t("Applies the Riegel formula to each segment, then takes the weighted median."),
+        "riegel_p10": t("Uses the recency-weighted 10th percentile of Riegel projections."),
+        "vdot": t("Predicts race time from the weighted-median VDOT estimate."),
+        "critical_speed": t("Fits critical speed and D-prime from segments at varied distances."),
+        "segment_heart_rate": t(
+            "Uses heart rates measured on GPS segments to estimate pace at target effort."
+        ),
+    }
+    return descriptions[method]
 
 
 def _target_label(distance_m: int) -> str:
@@ -261,7 +278,7 @@ def _build_table_rows(
 ) -> list[dict[str, str]]:
     rows = []
     for method in _PREDICTION_METHODS:
-        row = {"method": _method_label(method)}
+        row = {"method": _method_label(method), "method_tooltip": _method_tooltip(method)}
         for distance, _ in _TARGETS:
             evaluation = evaluations.get(distance)
             value, tooltip = (
@@ -519,7 +536,7 @@ def _render_prediction_results() -> None:
         badge.classes(WARNING_BADGE_CLASSES)
 
     columns = [
-        {"name": "method", "label": t("GPS-segment method"), "field": "method", "align": "center"}
+        {"name": "method", "label": t("GPS-segment method"), "field": "method", "align": "left"}
     ]
     columns.extend(
         {
@@ -532,6 +549,16 @@ def _render_prediction_results() -> None:
     )
     table = ui.table(
         columns=columns, rows=_build_table_rows(evaluations, adjusted), row_key="method"
+    )
+    table.add_slot(
+        "body-cell-method",
+        '<q-td :props="props" tabindex="0">'
+        "{{ props.value }} "
+        '<q-icon name="info" color="primary" size="xs" tabindex="0" '
+        ':aria-label="props.row.method_tooltip">'
+        "<q-tooltip>{{ props.row.method_tooltip }}</q-tooltip>"
+        "</q-icon>"
+        "</q-td>",
     )
     for distance, _ in _TARGETS:
         table.add_slot(
@@ -546,18 +573,6 @@ def _render_prediction_results() -> None:
 
 def _render_methodology() -> None:
     notes = [
-        t(
-            "Recent pace baseline projects recency-weighted segment pace; median Riegel "
-            "uses the weighted median of segment projections."
-        ),
-        t(
-            "Riegel p10 is a fast scenario, not a guaranteed or automatically best prediction. "
-            "VDOT-style and Critical Speed are experimental candidate models."
-        ),
-        t(
-            "Segment heart-rate-conditioned pace requires heart-rate samples attached to GPS "
-            "segment points; workout-average heart rate is never substituted."
-        ),
         t(
             "Only completed running workouts with sufficient GPS coverage contribute. "
             "Fast training segments are not proof of an all-out effort."
@@ -578,7 +593,7 @@ def _render_methodology() -> None:
             "The D+ adjustment is experimental and depends on sufficient comparable ascent "
             "evidence; extrapolated or unavailable cells are shown explicitly."
         ),
-        t(_INVALID_ASCENT_ERROR),
+        t("Expected ascent must be a non-negative integer."),
     ]
     with ui.expansion(t("Methods, evidence, and limitations"), icon="info"):
-        ui.markdown("\n".join(f"- {note}" for note in notes))
+        ui.markdown("\n".join(f"- {note}" for note in notes)).classes(MARKDOWN_LEFT_CLASSES)

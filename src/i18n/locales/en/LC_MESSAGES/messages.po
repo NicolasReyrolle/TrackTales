@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: tracktales v2026.8.1\n"
 "Report-Msgid-Bugs-To: 405928+NicolasReyrolle@users.noreply.github.com\n"
-"POT-Creation-Date: 2026-12-12 20:22+0100\n"
+"POT-Creation-Date: 2026-12-13 11:46+0100\n"
 "PO-Revision-Date: 2026-09-09 12:03+0200\n"
 "Last-Translator: Nicolas Reyrolle "
 "<405928+NicolasReyrolle@users.noreply.github.com>\n"
@@ -78,6 +78,13 @@ msgstr "Analytics report (Markdown)"
 
 msgid "Apple Health export file"
 msgstr "Apple Health export file"
+
+msgid ""
+"Applies the Riegel formula to each segment, then takes the weighted "
+"median."
+msgstr ""
+"Applies the Riegel formula to each segment, then takes the weighted "
+"median."
 
 msgid "Apr"
 msgstr "Apr"
@@ -386,6 +393,9 @@ msgstr "Fishing"
 
 msgid "FitnessGaming"
 msgstr "Fitness Gaming"
+
+msgid "Fits critical speed and D-prime from segments at varied distances."
+msgstr "Fits critical speed and D-prime from segments at varied distances."
 
 msgid "Flexibility"
 msgstr "Flexibility"
@@ -727,6 +737,9 @@ msgstr "Please select an Apple Health export file first."
 msgid "Pool"
 msgstr "Pool"
 
+msgid "Predicts race time from the weighted-median VDOT estimate."
+msgstr "Predicts race time from the weighted-median VDOT estimate."
+
 msgid "PreparationAndRecovery"
 msgstr "Preparation And Recovery"
 
@@ -751,13 +764,6 @@ msgstr "Rank: {rank} of {total}"
 
 msgid "Recent pace baseline"
 msgstr "Recent pace baseline"
-
-msgid ""
-"Recent pace baseline projects recency-weighted segment pace; median "
-"Riegel uses the weighted median of segment projections."
-msgstr ""
-"Recent pace baseline projects recency-weighted segment pace; median "
-"Riegel uses the weighted median of segment projections."
 
 msgid "Records per page:"
 msgstr "Records per page:"
@@ -801,15 +807,6 @@ msgstr "Riegel (median)"
 msgid "Riegel p10"
 msgstr "Riegel p10"
 
-msgid ""
-"Riegel p10 is a fast scenario, not a guaranteed or automatically best "
-"prediction. VDOT-style and Critical Speed are experimental candidate "
-"models."
-msgstr ""
-"Riegel p10 is a fast scenario, not a guaranteed or automatically best "
-"prediction. VDOT-style and Critical Speed are experimental candidate "
-"models."
-
 msgid "Route"
 msgstr "Route"
 
@@ -835,15 +832,11 @@ msgstr "Sat"
 msgid "Saturday"
 msgstr "Saturday"
 
+msgid "Scales the weighted-median recent segment pace to the target distance."
+msgstr "Scales the weighted-median recent segment pace to the target distance."
+
 msgid "Segment heart-rate-conditioned pace"
 msgstr "Segment heart-rate-conditioned pace"
-
-msgid ""
-"Segment heart-rate-conditioned pace requires heart-rate samples attached "
-"to GPS segment points; workout-average heart rate is never substituted."
-msgstr ""
-"Segment heart-rate-conditioned pace requires heart-rate samples attached "
-"to GPS segment points; workout-average heart rate is never substituted."
 
 msgid "Select an Apple Health export file..."
 msgstr "Select an Apple Health export file..."
@@ -1029,6 +1022,16 @@ msgstr "Units"
 
 msgid "Unknown"
 msgstr "Unknown"
+
+msgid ""
+"Uses heart rates measured on GPS segments to estimate pace at target "
+"effort."
+msgstr ""
+"Uses heart rates measured on GPS segments to estimate pace at target "
+"effort."
+
+msgid "Uses the recency-weighted 10th percentile of Riegel projections."
+msgstr "Uses the recency-weighted 10th percentile of Riegel projections."
 
 msgid "Using workout average power fallback"
 msgstr "Using workout average power fallback"

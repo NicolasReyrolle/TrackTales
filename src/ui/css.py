@@ -26,6 +26,9 @@ ROW_CENTERED_CLASSES = "w-full justify-center gap-4"
 #: Full-width prediction column with centred content, text and consistent spacing.
 PERFORMANCE_PREDICTIONS_COLUMN_CLASSES = "w-full gap-4 items-center text-center"
 
+#: Full-width markdown content with left-aligned text.
+MARKDOWN_LEFT_CLASSES = "w-full text-left"
+
 #: Full-width row for warning badges; wraps on narrow screens.
 ROW_WARNING_CLASSES = "w-full items-center justify-center gap-2 flex-wrap"
 

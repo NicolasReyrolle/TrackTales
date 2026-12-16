@@ -20,7 +20,7 @@ _BUG_TERMS = re.compile(
 )
 _NEGATED_BUG_PHRASES = re.compile(
     r"\b(?:without|no|zero|prevent(?:s|ing)?|avoid(?:s|ing)?)\s+"
-    r"(?:any\s+)?(?:[\w-]+\s+){0,2}"
+    r"(?:any\s+)?"
     r"(?:bugs?|errors?|crash(?:es|ed|ing)?|fail(?:s|ures?|ed|ing)?|regressions?|breaking)\b"
 )
 _FEATURE_TERMS = re.compile(

@@ -91,6 +91,33 @@ def test_bug_in_title_takes_precedence_over_feature_verbs(title: str, body: str)
     assert analyze_issue(title, body).classification == "bug"
 
 
+@pytest.mark.parametrize(
+    ("title", "body"),
+    [
+        # Negation word + intervening subject + failure term — must NOT suppress
+        ("Parsing without GPS crashes the app", ""),
+        ("Loading without a valid file fails silently", ""),
+        # Missing workaround phrasing — must NOT suppress
+        ("No fallback when the parser fails", ""),
+        ("No workaround for the crash", ""),
+    ],
+)
+def test_indirect_negation_does_not_suppress_bug_signal(title: str, body: str) -> None:
+    assert analyze_issue(title, body).classification == "bug"
+
+
+@pytest.mark.parametrize(
+    ("title", "body"),
+    [
+        # Direct negation of the failure term — must suppress
+        ("Prevent crashes on startup", "Add a guard to avoid errors."),
+        ("Add export feature with no errors", ""),
+    ],
+)
+def test_direct_negation_suppresses_bug_signal(title: str, body: str) -> None:
+    assert analyze_issue(title, body).classification != "bug"
+
+
 def test_how_question_classifies_as_question() -> None:
     assert analyze_issue("How do I export my workouts?", "").classification == "question"
 

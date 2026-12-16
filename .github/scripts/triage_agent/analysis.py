@@ -104,10 +104,10 @@ def _classify_issue(
     full_text: str,
     existing_labels: Sequence[str] | None,
 ) -> Classification:
-    if _INVALID_TERMS.search(full_text):
-        return "invalid"
     if (existing := _existing_classification(existing_labels)) is not None:
         return existing
+    if _INVALID_TERMS.search(full_text):
+        return "invalid"
     if _has_bug_signal(title_text):
         return "bug"
     if _FEATURE_TERMS.search(title_text):

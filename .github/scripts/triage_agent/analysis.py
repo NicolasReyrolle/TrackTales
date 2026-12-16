@@ -60,34 +60,37 @@ _NON_ACTIONABLE_EVIDENCE = re.compile(
 )
 
 
+def _is_actionable_evidence(evidence: str) -> bool:
+    evidence = evidence.strip(" \t*_`-")
+    return (
+        bool(evidence)
+        and bool(re.search(r"[a-z0-9]", evidence))
+        and not bool(_NON_ACTIONABLE_EVIDENCE.fullmatch(evidence))
+    )
+
+
+def _section_evidence(lines: list[str], index: int, inline: str) -> str:
+    if inline:
+        return inline
+    for next_line in lines[index + 1 :]:
+        if not next_line.strip():
+            continue
+        if _TEST_EVIDENCE_SECTION.match(next_line):
+            break
+        return next_line.strip()
+    return ""
+
+
 def _has_test_evidence(text: str) -> bool:
     if _TEST_EVIDENCE_FILE.search(text):
         return True
-
     lines = text.splitlines()
     for index, line in enumerate(lines):
         match = _TEST_EVIDENCE_SECTION.match(line)
-        if not match:
-            continue
-
-        evidence = match.group(1).strip()
-        if not evidence:
-            for next_line in lines[index + 1 :]:
-                if not next_line.strip():
-                    continue
-                if _TEST_EVIDENCE_SECTION.match(next_line):
-                    break
-                evidence = next_line.strip()
-                break
-
-        evidence = evidence.strip(" \t*_`-")
-        if (
-            evidence
-            and re.search(r"[a-z0-9]", evidence)
-            and not _NON_ACTIONABLE_EVIDENCE.fullmatch(evidence)
+        if match and _is_actionable_evidence(
+            _section_evidence(lines, index, match.group(1).strip())
         ):
             return True
-
     return False
 
 

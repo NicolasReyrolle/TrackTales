@@ -81,8 +81,12 @@ skip-magic-trailing-comma = false
 line-ending = "auto"
 
 [tool.pyright]
-extraPaths = ["src"]
+extraPaths = ["src", ".github/scripts"]
 reportPrivateUsage = false
+reportMissingModuleSource = "none"
+useLibraryCodeForTypes = false
+exclude = ["C:/Users/NicolasReyrolle/scoop/**"]
+ignore = ["C:/Users/NicolasReyrolle/scoop/**"]
 
 [tool.coverage.report]
 exclude_lines = [

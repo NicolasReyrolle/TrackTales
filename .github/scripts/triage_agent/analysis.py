@@ -1,12 +1,41 @@
 import re
+from collections.abc import Sequence
 from typing import Literal
 
 from .models import TriageAnalysis
 
-_BUG_TERMS = re.compile(
-    r"\b(?:bugs?|errors?|crash(?:es|ed|ing)?|fail(?:s|ures?|ed|ing)?|incorrect|wrong|regressions?)\b"
+Classification = Literal["bug", "enhancement", "question", "invalid"]
+
+CLASSIFICATION_LABELS: frozenset[str] = frozenset({"bug", "enhancement", "question", "invalid"})
+_EXISTING_CLASSIFICATION_PRIORITY: tuple[Classification, ...] = (
+    "invalid",
+    "enhancement",
+    "question",
+    "bug",
 )
-_FEATURE_TERMS = re.compile(r"\b(?:feature|enhancement|improve|request|support)\b")
+
+_BUG_TERMS = re.compile(
+    r"\b(?:bugs?|errors?|crash(?:es|ed|ing)?|fail(?:s|ures?|ed|ing)?|"
+    r"incorrect|wrong|regressions?|broken|exceptions?|tracebacks?)\b"
+)
+_NEGATED_BUG_PHRASES = re.compile(
+    r"\b(?:without|no|zero|prevent(?:s|ing)?|avoid(?:s|ing)?)\s+"
+    r"(?:any\s+)?(?:[\w-]+\s+){0,2}"
+    r"(?:bugs?|errors?|crash(?:es|ed|ing)?|fail(?:s|ures?|ed|ing)?|regressions?|breaking)\b"
+)
+_FEATURE_TERMS = re.compile(
+    r"\b(?:"
+    r"features?|enhancements?|requests?|"
+    r"improv(?:e[sd]?|ing|ements?)|"
+    r"supports?|supporting|"
+    r"add(?:s|ed|ing)?|implement(?:s|ed|ing|ation)?|"
+    r"display(?:s|ed|ing)?|expos(?:e[sd]?|ing)|"
+    r"extend(?:s|ed|ing)?|introduc(?:e[sd]?|ing)|"
+    r"enabl(?:e[sd]?|ing)|provid(?:e[sd]?|ing)|"
+    r"pars(?:e[sd]?|ing)|aggregat(?:e[sd]?|ing|ion)|"
+    r"integrat(?:e[sd]?|ing|ion)|visualiz(?:e[sd]?|ing)"
+    r")\b"
+)
 _QUESTION_TERMS = re.compile(r"\b(?:how|what|why|question|help)\b")
 _INVALID_TERMS = re.compile(r"\b(?:spam|unrelated|duplicate\s+of\s+#\d+|not an issue)\b")
 _CRITICAL_TERMS = re.compile(r"\b(?:data loss|corrupt(?:ion|ed)?|security|vulnerability)\b")
@@ -55,18 +84,51 @@ def _has_test_evidence(text: str) -> bool:
     return False
 
 
-def analyze_issue(title: str, body: str) -> TriageAnalysis:
-    text = f"{title}\n{body}".lower()
+def _has_bug_signal(text: str) -> bool:
+    cleaned = _NEGATED_BUG_PHRASES.sub(" ", text)
+    return bool(_BUG_TERMS.search(cleaned))
 
-    classification: Literal["bug", "enhancement", "question", "invalid"]
-    if _INVALID_TERMS.search(text):
-        classification = "invalid"
-    elif _FEATURE_TERMS.search(text):
-        classification = "enhancement"
-    elif _QUESTION_TERMS.search(text) and not _BUG_TERMS.search(text):
-        classification = "question"
-    else:
-        classification = "bug"
+
+def _existing_classification(existing_labels: Sequence[str] | None) -> Classification | None:
+    if not existing_labels:
+        return None
+    normalized = {label.strip().lower() for label in existing_labels}
+    for label in _EXISTING_CLASSIFICATION_PRIORITY:
+        if label in normalized:
+            return label
+    return None
+
+
+def _classify_issue(
+    title_text: str,
+    full_text: str,
+    existing_labels: Sequence[str] | None,
+) -> Classification:
+    if _INVALID_TERMS.search(full_text):
+        return "invalid"
+    if (existing := _existing_classification(existing_labels)) is not None:
+        return existing
+    if _has_bug_signal(title_text):
+        return "bug"
+    if _FEATURE_TERMS.search(title_text):
+        return "enhancement"
+    if _has_bug_signal(full_text):
+        return "bug"
+    if _FEATURE_TERMS.search(full_text):
+        return "enhancement"
+    if _QUESTION_TERMS.search(full_text):
+        return "question"
+    return "bug"
+
+
+def analyze_issue(
+    title: str,
+    body: str,
+    existing_labels: Sequence[str] | None = None,
+) -> TriageAnalysis:
+    title_text = title.lower()
+    text = f"{title}\n{body}".lower()
+    classification = _classify_issue(title_text, text, existing_labels)
 
     severity: Literal["low", "medium", "high", "critical"]
     if _CRITICAL_TERMS.search(text):

@@ -1,6 +1,8 @@
 import sys
-from importlib import import_module
+from importlib import import_module, reload
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import MagicMock
 
 import pytest
 
@@ -53,3 +55,83 @@ def test_empty_test_evidence_is_not_testable(body: str) -> None:
 )
 def test_actionable_test_evidence_is_testable(body: str) -> None:
     assert analyze_issue("Issue", body).is_testable
+
+
+@pytest.mark.parametrize(
+    ("title", "body"),
+    [
+        ("Add heart-rate variability trends from Apple Health exports", "Parse SDNN records."),
+        (
+            "Parse HeartRateVariabilitySDNN records, preserve units, and add XML test fixture",
+            "Keep lxml security options intact.",
+        ),
+        (
+            "Aggregate HRV SDNN trends with unit normalization and minimum-coverage rules",
+            "Exclude unsupported units and invalid samples.",
+        ),
+        (
+            "Display contextual HRV (SDNN) trend in Health Data tab",
+            "Existing exports without HRV continue to load and render correctly without errors.",
+        ),
+        ("UI polish", "Extend existing components and implement new features."),
+    ],
+)
+def test_enhancement_wording_classifies_as_enhancement(title: str, body: str) -> None:
+    assert analyze_issue(title, body).classification == "enhancement"
+
+
+@pytest.mark.parametrize(
+    ("title", "body"),
+    [
+        ("Adding a workout crashes the app", "Steps to reproduce: add a new run."),
+        ("Parser error when extending GPX loader", "Traceback observed during import."),
+    ],
+)
+def test_bug_in_title_takes_precedence_over_feature_verbs(title: str, body: str) -> None:
+    assert analyze_issue(title, body).classification == "bug"
+
+
+def test_how_question_classifies_as_question() -> None:
+    assert analyze_issue("How do I export my workouts?", "").classification == "question"
+
+
+def test_existing_classification_label_is_respected_in_analysis() -> None:
+    result = analyze_issue(
+        "Adjust parser behavior",
+        "No matching keywords here.",
+        existing_labels=["enhancement"],
+    )
+    assert result.classification == "enhancement"
+
+
+def test_agent_does_not_add_conflicting_classification_label(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    issue_mock = MagicMock()
+    issue_mock.title = "Adjust parser behavior"
+    issue_mock.body = "No matching keywords here."
+    issue_mock.labels = [SimpleNamespace(name="enhancement")]
+
+    repo_mock = MagicMock()
+    repo_mock.get_issue.return_value = issue_mock
+    repo_mock.get_labels.return_value = [
+        SimpleNamespace(name="bug"),
+        SimpleNamespace(name="enhancement"),
+        SimpleNamespace(name="severity:low"),
+    ]
+
+    github_instance = MagicMock()
+    github_instance.get_repo.return_value = repo_mock
+    monkeypatch.setitem(
+        sys.modules, "github", SimpleNamespace(Github=MagicMock(return_value=github_instance))
+    )
+
+    agent_module = reload(import_module("triage_agent.agent"))
+    agent = agent_module.IssueTriageAgent("token", 446, "NicolasReyrolle/TrackTales")
+    agent.execute_triage()
+
+    added_labels = set(issue_mock.add_to_labels.call_args.args)
+    assert "bug" not in added_labels
+    assert "severity:low" in added_labels
+    comment = issue_mock.create_comment.call_args.args[0]
+    assert "**enhancement**" in comment

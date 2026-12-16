@@ -36,6 +36,13 @@ _FEATURE_TERMS = re.compile(
     r"integrat(?:e[sd]?|ing|ion)|visualiz(?:e[sd]?|ing)"
     r")\b"
 )
+_NEGATED_FEATURE_PHRASES = re.compile(
+    r"\b(?:not|no longer|never|cannot|can't|won't|doesn't|don't|isn't|aren't)\s+"
+    r"(?:[\w-]+\s+){0,2}"
+    r"(?:display(?:s|ed|ing)?|expos(?:e[sd]?|ing)|implement(?:s|ed|ing|ation)?"
+    r"|support(?:s|ed|ing)?|enabl(?:e[sd]?|ing)|provid(?:e[sd]?|ing)"
+    r"|pars(?:e[sd]?|ing)|integrat(?:e[sd]?|ing|ion)|visualiz(?:e[sd]?|ing))\b"
+)
 _QUESTION_TERMS = re.compile(r"\b(?:how|what|why|question|help)\b")
 _INVALID_TERMS = re.compile(r"\b(?:spam|unrelated|duplicate\s+of\s+#\d+|not an issue)\b")
 _CRITICAL_TERMS = re.compile(r"\b(?:data loss|corrupt(?:ion|ed)?|security|vulnerability)\b")
@@ -110,14 +117,18 @@ def _classify_issue(
         return "invalid"
     if _has_bug_signal(title_text):
         return "bug"
-    if _FEATURE_TERMS.search(title_text):
+    if _QUESTION_TERMS.search(title_text):
+        return "question"
+    cleaned_title = _NEGATED_FEATURE_PHRASES.sub(" ", title_text)
+    if _FEATURE_TERMS.search(cleaned_title):
         return "enhancement"
     if _has_bug_signal(full_text):
         return "bug"
-    if _FEATURE_TERMS.search(full_text):
-        return "enhancement"
     if _QUESTION_TERMS.search(full_text):
         return "question"
+    cleaned_full = _NEGATED_FEATURE_PHRASES.sub(" ", full_text)
+    if _FEATURE_TERMS.search(cleaned_full):
+        return "enhancement"
     return "bug"
 
 

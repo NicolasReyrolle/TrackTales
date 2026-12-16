@@ -122,6 +122,32 @@ def test_how_question_classifies_as_question() -> None:
     assert analyze_issue("How do I export my workouts?", "").classification == "question"
 
 
+@pytest.mark.parametrize(
+    "title",
+    [
+        "How do I add a workout?",
+        "How do I parse GPX files?",
+    ],
+)
+def test_interrogative_feature_verb_classifies_as_question(title: str) -> None:
+    assert analyze_issue(title, "").classification == "question"
+
+
+@pytest.mark.parametrize(
+    ("title", "expected_classification", "expected_severity"),
+    [
+        ("GPX routes are not displayed now", "bug", "medium"),
+        ("Heart rate is not parsed after import", "bug", "medium"),
+    ],
+)
+def test_negated_feature_verb_classifies_as_bug(
+    title: str, expected_classification: str, expected_severity: str
+) -> None:
+    result = analyze_issue(title, "")
+    assert result.classification == expected_classification
+    assert result.severity == expected_severity
+
+
 def test_existing_classification_label_is_respected_in_analysis() -> None:
     result = analyze_issue(
         "Adjust parser behavior",

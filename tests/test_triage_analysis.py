@@ -157,6 +157,12 @@ def test_existing_classification_label_is_respected_in_analysis() -> None:
     assert result.classification == "enhancement"
 
 
+def test_existing_label_takes_priority_over_invalid_body_text() -> None:
+    result = analyze_issue("Some bug", "Duplicate of #123.", existing_labels=["bug"])
+    assert result.classification == "bug"
+    assert "**bug**" in result.formatted_comment
+
+
 def test_agent_does_not_add_conflicting_classification_label(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
